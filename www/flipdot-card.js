@@ -9,13 +9,13 @@ class FlipdotCard extends HTMLElement {
       rows: 16,
       draw_service: "esp_flip_klein_draw_bitmap",
       clear_service: "esp_flip_klein_clear_bitmap",
-      text_entity: "text.esp_flip_klein_display_text",
-      pixeltext_entity: "text.esp_flip_klein_display_text_pixel",
-      blink_entity: "switch.esp_flip_klein_display_blink",
-      font_entity: "select.esp_flip_klein_display_font",
-      interval_entity: "number.esp_flip_klein_display_update_interval",
-      light_entity: "light.esp_led_strip1",
-      info_entity: "text_sensor.esp_flip_klein_display_info",
+      text_entity: "text.flip_klein_display_text",
+      pixeltext_entity: "text.flip_klein_display_text_pixel",
+      blink_entity: "switch.flip_klein_display_blink",
+      font_entity: "select.flip_klein_display_font",
+      interval_entity: "number.flip_klein_display_update_interval",
+      light_entity: "light.flip_klein_esp_led_strip1",
+      info_entity: "sensor.flip_klein_display_info",
     };
   }
 
@@ -352,8 +352,9 @@ class FlipdotCard extends HTMLElement {
     for (let y = 0; y < this._rows; y++) {
       let v = 0;
       for (let x = 0; x < this._cols; x++)
-        if (this._dots[y][x].dataset.on === "1") v |= 1 << (15 - x);
-      out.push(v.toString(16).padStart(4, "0"));
+        if (this._dots[y][x].dataset.on === "1") v |= 1 << (31 - x);
+      v = v >>> 0;
+      out.push(v.toString(16).padStart(8, "0"));
     }
     return out;
   }

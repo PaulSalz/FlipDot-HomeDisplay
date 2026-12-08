@@ -22,7 +22,7 @@ api:
   encryption:
     key: !secret api_key
   actions:
-    # Bitmap vom Dashboard: rows = Hex-Strings je Zeile (Bit 15 = Spalte 0)
+    # Bitmap vom Dashboard: rows = Hex-Strings je Zeile (32 Bit, Bit 31 = Spalte 0)
     - action: draw_bitmap
       variables:
         rows: string[]
@@ -33,9 +33,9 @@ api:
               for (int x = 0; x < ${disp_width}; x++)
                 d->draw_pixel_at(x, y, COLOR_OFF);
             for (int y = 0; y < (int) rows.size() && y < ${disp_height}; y++) {
-              const uint16_t v = (uint16_t) strtol(rows[y].c_str(), nullptr, 16);
+              const uint32_t v = (uint32_t) strtoul(rows[y].c_str(), nullptr, 16);
               for (int x = 0; x < ${disp_width}; x++)
-                if (v & (0x8000 >> x))
+                if (v & (0x80000000 >> x))
                   d->draw_pixel_at(x, y, COLOR_ON);
             }
             d->send_bitmap();
