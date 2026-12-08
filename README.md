@@ -48,9 +48,12 @@ external_components:
 
 ### 2. Gerät anlegen
 
-`devices/esp-flip-klein.yaml` als Vorlage in den ESPHome-Ordner kopieren,
-`secrets.yaml` ergänzen, Displaygröße und Pins im `substitutions`-Block
-anpassen, dann Install (erstmals per USB, danach OTA).
+`devices/esp-flip-klein.yaml` als Vorlage in den ESPHome-Ordner kopieren und
+die `secrets.yaml` ergänzen (neben `wifi_ssid`/`wifi_password` auch ein
+`api_key` mit einem 32-Byte-Base64-Schlüssel, erzeugbar per
+`esphome key` oder aus der bestehenden Konfiguration übernehmen). Dann
+Displaygröße und Pins im `substitutions`-Block anpassen und Install
+(erstmals per USB, danach OTA).
 
 **Alle gerätespezifischen Werte stehen ausschließlich dort:**
 
