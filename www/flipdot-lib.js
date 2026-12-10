@@ -43,19 +43,52 @@
 
   function glyphGeom(h, bold) {
     h = Math.max(2, Math.min(16, Math.round(h || 7)));
-    let w = Math.max(2, Math.round(5 * h / 7));
-    if (bold) w = w + 1;
-    return { h, w, bold };
+    return { h, w: Math.max(2, Math.round(5 * h / 7)), bold };
   }
 
-  function charWidth(ch, h, bold) {
-    const g = glyphGeom(h, bold);
-    return narrow(ch) ? Math.max(1, Math.round(g.w * 0.55)) : g.w + 1;
+  // Tinten-Spalten eines Glyphen (min/max belegte Spalte)
+  function glyphInk(g) {
+    let minC = 5, maxC = -1;
+    for (let r = 0; r < 7; r++)
+      for (let b = 0; b < 5; b++)
+        if ((g[r] >> (4 - b)) & 1) { if (b < minC) minC = b; if (b > maxC) maxC = b; }
+    if (maxC < 0) return null;
+    return { minC, inkW: maxC - minC + 1 };
+  }
+
+  // Box-Filter-Sampling: Zielzelle (tx,ty) mittelt ueberlagerte Quellpixel
+  // des 5x7-Glyphen. Korrekt auch beim Verkleinern (5px, 6px hoehe).
+  function sampleGlyph(g, minC, inkW, gw, h, tx, ty) {
+    const y0 = ty * 7 / h, y1 = (ty + 1) * 7 / h;
+    const x0 = minC + tx * inkW / gw, x1 = minC + (tx + 1) * inkW / gw;
+    let sum = 0, area = 0;
+    for (let sy = Math.floor(y0); sy < y1; sy++) {
+      if (sy < 0 || sy > 6) continue;
+      const ry = Math.min(y1, sy + 1) - Math.max(y0, sy);
+      for (let sx = Math.floor(x0); sx < Math.ceil(x1) && sx <= x0 + inkW; sx++) {
+        if (sx < 0 || sx > 4) continue;
+        const rx = Math.min(x1, sx + 1) - Math.max(x0, sx);
+        if (rx <= 0) continue;
+        sum += ry * rx * ((g[sy] >> (4 - sx)) & 1);
+        area += ry * rx;
+      }
+    }
+    return area > 0 && (sum / area) >= 0.45;
+  }
+
+  // Zeichenbreite inkl. genau 1 px Luecke (bold: +1 fuer Strichverstaerkung)
+  function charAdv(ch, full, bold) {
+    const g = FONT[ch];
+    if (!g) return Math.max(2, Math.round(full * 0.5)) + 1; // Leerzeichen
+    const ink = glyphInk(g);
+    const gw = Math.max(1, Math.round(ink.inkW * full / 5));
+    return gw + (bold ? 1 : 0) + 1;
   }
 
   function textWidth(text, h, bold) {
+    const full = Math.max(2, Math.round(5 * Math.max(2, Math.min(16, Math.round(h || 7))) / 7));
     let w = 0;
-    for (const ch of String(text)) w += charWidth(ch, h, bold);
+    for (const ch of String(text)) w += charAdv(ch, full, bold);
     return Math.max(0, w - 1);
   }
 
@@ -68,30 +101,33 @@
       for (let xx = x; xx < x + w; xx++) fill(grid, cols, rows, xx, yy, on);
   }
 
-  // Text mit Zielhoehe h (Dots, 5..16) und optional bold zeichnen.
-  // Die 5x7-Glyphen werden mit Nearest-Neighbour auf die Zielhoehe skaliert.
+  // Text mit Zielhoehe h (5..16 Dots), optional bold; Abstand zwischen
+  // Zeichen exakt 1 px. invert: Block mit 1 px Rand um den Text.
   function drawText(grid, cols, rows, text, ox, oy, h, invert, bold) {
-    const geo = glyphGeom(h, bold);
+    h = Math.max(2, Math.min(16, Math.round(h || 7)));
+    const full = Math.max(2, Math.round(5 * h / 7));
     text = String(text);
-    if (invert) fillRect(grid, cols, rows, ox, oy, textWidth(text, h, bold), geo.h, true);
+    // 1. Durchlauf: Breiten
+    const advs = [];
+    for (const ch of text) advs.push(charAdv(ch, full, bold));
+    const total = advs.reduce((a, b) => a + b, 0) - (text.length ? 1 : 0);
+    // Invert-Hintergrund: 1 px Rand rundum
+    if (invert) fillRect(grid, cols, rows, ox - 1, oy - 1, total + 2, h + 2, true);
     let cx = ox;
-    for (const ch of text) {
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
       const g = FONT[ch];
-      if (!g) { cx += charWidth(" ", h, bold); continue; }
-      const adv = charWidth(ch, h, bold);
-      const gw = bold ? geo.w - 1 : geo.w;
-      for (let ty = 0; ty < geo.h; ty++) {
-        const r = Math.min(6, Math.floor(ty * 7 / geo.h));
-        for (let tx = 0; tx < gw; tx++) {
-          const b = Math.min(4, Math.floor(tx * 5 / gw));
-          if ((g[r] >> (4 - b)) & 1) {
+      if (!g) { cx += advs[i]; continue; }
+      const ink = glyphInk(g);
+      const gw = Math.max(1, Math.round(ink.inkW * full / 5));
+      for (let ty = 0; ty < h; ty++)
+        for (let tx = 0; tx < gw; tx++)
+          if (sampleGlyph(g, ink.minC, ink.inkW, gw, h, tx, ty)) {
             fill(grid, cols, rows, cx + tx, oy + ty, !invert);
             if (bold) fill(grid, cols, rows, cx + tx + 1, oy + ty, !invert);
           }
-        }
-      }
-      cx += adv;
-      if (cx >= cols + geo.w) break;
+      cx += advs[i];
+      if (cx >= cols + full) break;
     }
   }
 
