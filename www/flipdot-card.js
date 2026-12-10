@@ -231,8 +231,22 @@ class FlipdotCard extends HTMLElement {
     mkBtn(btnRow, "An Display senden", () => this._sendBitmap(), "");
     mkBtn(btnRow, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
     mkBtn(btnRow, "Alles aus", () => {
+      // Aktuellen Zustand als 'Autosave' sichern, bevor alles geloescht wird
+      const hasPaint = this._paint.some((row) => row.some(Boolean));
+      if (this._elements.length || hasPaint) {
+        const layouts = this._loadLS("flipdot-layouts", {});
+        layouts["Autosave"] = {
+          els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp })),
+          paint: L.hexRows(this._paint, this._cols, this._rows),
+        };
+        this._saveLS("flipdot-layouts", layouts);
+      }
+      this._clearSubs();
+      if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
+      this._elements = [];
       this._forEachPaint((x, y) => this._paint[y][x] = false);
       this._sendBitmap();
+      this._render();
     });
     const bmpRow = document.createElement("div");
     bmpRow.className = "fd-flex";
