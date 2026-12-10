@@ -88,9 +88,11 @@ class FlipdotCard extends HTMLElement {
     Object.keys(custom).forEach((n) => { L.BITMAPS[n] = custom[n]; });
     const css = document.createElement("style");
     css.textContent = `.fd-wrap, .fd-wrap * { box-sizing:border-box; }
-.fd-wrap { display:flex; flex-direction:column; gap:10px; }
+.fd-wrap { display:grid; grid-template-columns:repeat(auto-fit,minmax(380px,1fr));
+gap:10px; align-items:start; }
 .fd-sec { background:var(--card-background-color,rgba(125,125,125,.12));
 border-radius:16px; padding:14px; }
+.fd-sec.span2 { grid-column:1 / -1; }
 .fd-sec h3 { margin:0 0 10px 0; font-size:11px; font-weight:700;
 text-transform:uppercase; letter-spacing:1.2px;
 color:var(--secondary-text-color,#9ba3af); }
@@ -163,8 +165,8 @@ color:var(--secondary-text-color,#9ba3af); }
       return;
     }
 
-    const secStatus = mkSection("Display");
-    const statusRow = document.createElement("div");
+    const secStatus = mkSection("Display"), statusRow = document.createElement("div");
+    secStatus.classList.add("span2");
     statusRow.className = "fd-status";
     const dot = document.createElement("div");
     dot.className = "fd-dot";
@@ -177,8 +179,8 @@ color:var(--secondary-text-color,#9ba3af); }
     secStatus.appendChild(statusRow);
     this._elsStatus = { dot, stOnline, stUpd, stVer };
 
-    const secEditor = mkSection("Pixel-Editor");
-    const gridbox = document.createElement("div");
+    const secEditor = mkSection("Pixel-Editor"), gridbox = document.createElement("div");
+    secEditor.classList.add("span2");
     gridbox.className = "fd-gridbox";
     const grid = document.createElement("div");
     grid.className = "fd-grid";
