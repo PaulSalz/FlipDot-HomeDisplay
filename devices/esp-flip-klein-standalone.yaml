@@ -1,0 +1,526 @@
+substitutions:
+  name: esp-flip-klein
+  friendly_name: Flip Klein
+  # ---------------- Display-Konfiguration: NUR HIER anpassen ----------------
+  disp_width: "28"           # Pixelbreite (Framebuffer/Daten)
+  disp_height: "16"          # Pixelhoehe
+  disp_header_width: "28"    # Protokoll-Header (0xD0)
+  disp_header_height: "16"   # Protokoll-Header (0xD1)
+  disp_address: "0x06"       # RS485-Adresse des Displays
+  disp_baud: "4800"          # Baudrate (Mobitec i.d.R. fest 4800)
+  disp_tx_pin: GPIO21        # TX-Pin zum RS485-Wandler
+  disp_update_interval: 5s   # Takt des Display-Lambdas
+  # ---------------- Peripherie ----------------
+  led_pin: GPIO18
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+api:
+  encryption:
+    key: "ET5tnK2/MkzpDO79OkOznzgUTS2MC/NnCfSaGSuFG74="
+  actions:
+    # Bitmap vom Dashboard: rows = Hex-Strings je Zeile (32 Bit, Bit 31 = Spalte 0)
+    # Das empfangene Bild wird zusaetzlich als "Basis" gespeichert: die auf dem
+    # ESP gerenderte Uhr stellt es jede Sekunde wieder her und zeichnet obendrauf.
+    - action: draw_bitmap
+      variables:
+        rows: string[]
+      then:
+        - lambda: |-
+            auto *d = id(flip_display);
+            const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
+            id(base_bits).assign(need, 0);
+            for (int y = 0; y < ${disp_height}; y++) {
+              uint32_t v = 0;
+              if (y < (int) rows.size())
+                v = (uint32_t) strtoul(rows[y].c_str(), nullptr, 16);
+              for (int x = 0; x < ${disp_width}; x++) {
+                const size_t idx = (size_t) y * ${disp_width} + x;
+                if (v & (0x80000000 >> x)) {
+                  d->draw_pixel_at(x, y, COLOR_ON);
+                  id(base_bits)[idx >> 3] |= (uint8_t) (1u << (idx & 7u));
+                } else {
+                  d->draw_pixel_at(x, y, COLOR_OFF);
+                }
+              }
+            }
+            d->send_bitmap();
+            id(bitmap_active) = true;
+            if (id(clock_on).state) {
+              id(clock_last) = "";  // Dedup zuruecksetzen -> Uhr sofort neu zeichnen
+              id(script_refresh_clock).execute();
+            }
+    - action: clear_bitmap
+      then:
+        - lambda: |-
+            id(bitmap_active) = false;
+            const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
+            id(base_bits).assign(need, 0);
+            id(flip_display).clear_display();
+            if (id(clock_on).state) {
+              id(clock_last) = "";
+              id(script_refresh_clock).execute();
+            }
+
+external_components:
+  - source:
+      type: local
+      path: components
+
+esp32:
+  framework:
+    type: arduino
+  variant: ESP32
+
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+ota:
+  - platform: esphome
+
+# RS485-Bus zum Mobitec-Flipdot
+uart:
+  id: flip_uart
+  tx_pin:
+    number: ${disp_tx_pin}
+  baud_rate: ${disp_baud}
+  tx_buffer_size: 1024B
+
+# Zeitquelle fuer die auf dem ESP gerenderte Uhr (sekundengenau,
+# ohne Home-Assistant-Roundtrip)
+time:
+  - platform: sntp
+    id: flip_time
+    timezone: Europe/Berlin
+
+globals:
+  - id: bitmap_active
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: blink_on
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: clock_last
+    type: std::string
+    restore_value: false
+    initial_value: ""
+  # Basis-Bild (letzte via draw_bitmap empfangene Bitmap)
+  - id: base_bits
+    type: std::vector<uint8_t>
+    restore_value: false
+    initial_value: "std::vector<uint8_t>(((size_t) ${disp_width} * ${disp_height} + 7) / 8, 0)"
+
+# Uhr-Bild neu aufbauen: Basis wiederherstellen, Uhr-Text zeichnen, senden.
+# Der 5x7-Font samt Box-Filter-Skalierung ist identisch zur Dashboard-Vorschau.
+script:
+  - id: script_refresh_clock
+    then:
+      - lambda: |-
+          if (!id(clock_on).state)
+            return;
+          const auto now = id(flip_time).now();
+          if (!now.is_valid())
+            return;
+          auto two = [](int v) {
+            char b[3];
+            snprintf(b, sizeof(b), "%02d", v);
+            return std::string(b);
+          };
+          std::string fmt = id(clock_fmt).state;
+          if (fmt.empty())
+            fmt = "%H:%M";
+          auto rep = [&fmt](const std::string &k, const std::string &v) {
+            size_t p;
+            while ((p = fmt.find(k)) != std::string::npos)
+              fmt.replace(p, k.size(), v);
+          };
+          rep("%H", two(now.hour));
+          rep("%M", two(now.minute));
+          rep("%S", two(now.second));
+          rep("%d", two(now.day_of_month));
+          rep("%m", two(now.month));
+          if (fmt == id(clock_last))
+            return;  // Bitmap unveraendert -> nichts senden
+          id(clock_last) = fmt;
+          auto *d = id(flip_display);
+          const int W = ${disp_width}, H = ${disp_height};
+          const size_t need = ((size_t) W * H + 7) / 8;
+          if (id(base_bits).size() != need)
+            id(base_bits).assign(need, 0);
+          // 1) Basis wiederherstellen
+          for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+              const size_t idx = (size_t) y * W + x;
+              d->draw_pixel_at(x, y,
+                  (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
+            }
+          // 2) Flipdot-Font (identisch zur Dashboard-Vorschau)
+          // GD: Hex-Tabelle, je Glyph 16 Zeichen: 1 Zeichen-Byte + 7 Spalten-Bytes
+          static const char *GD =
+            "300E11131519110E31040C040404040E320E11010204081F331F02040201110E3402060A121F0202351F101E0101110E"
+            "360608101E11110E371F010204080808380E11110E11110E390E11110F01020C410E11111F111111421E11111E11111E"
+            "430E11101010110E441C12111111121C451F10101E10101F461F10101E101010470E11101711110F481111111F111111"
+            "490E04040404040E4A0702010111110E4B111214181412114C1010101010101F4D111B15151111114E11191513111111"
+            "4F0E11111111110E501E11111E101010510E11111115120D521E11111E141211530F10100E01011E541F040404040404"
+            "551111111111110E5611111111110A045711111115151B115811110A040A11115911110A040404045A1F01020408101F"
+            "6100000E010F110F6210101E1111111E6300000F1010100F6401010F1111110F6500000E111F100E6606081E08080808"
+            "67000F11110F011E6810101E1111111169040004040404046A0100010101110E6B101012141814126C0E04040404040E"
+            "6D00001A151515156E00001E111111116F00000E1111110E70001E11111E101071000F11110F01017200001619101010"
+            "7300000F100E011E7404041E04040402750000111111110F7600001111110A04770000111515150A780000110A040A11"
+            "79001111110F011E7A00001F0204081F20000000000000002E00000000000C0C2C000000000C04083A000C0C000C0C00"
+            "2D0000001F0000002B0004041F0404005F0000000000001F2F0001020408100025191A0204080B132104040404040004"
+            "3F0E1101020400042A00150E040E15002704040000000000280204080808040229080402020204085B0E08080808080E"
+            "5D0E02020202020E3C020408100804023E080402010204083D00001F001F00007C040404040404047E00081502000000"
+            "220A0A0000000000";
+          static uint8_t GT[85][8];
+          static bool gt_init = false;
+          if (!gt_init) {
+            for (int i = 0; i < 85; i++)
+              for (int j = 0; j < 8; j++) {
+                const char *hx = GD + i * 16 + j * 2;
+                GT[i][j] = (uint8_t) strtoul(std::string(hx, 2).c_str(), nullptr, 16);
+              }
+            gt_init = true;
+          }
+          const auto find_glyph = [&](char ch) -> const uint8_t (*)[8] {
+            for (int i = 0; i < 85; i++)
+              if ((char) GT[i][0] == ch) return &GT[i];
+            return nullptr;
+          };
+          const auto glyph_ink = [&](const uint8_t (*e)[8], int &min_c, int &ink_w) {
+            min_c = 5; int max_c = -1;
+            for (int r = 0; r < 7; r++)
+              for (int b = 0; b < 5; b++)
+                if (((*e)[r + 1] >> (4 - b)) & 1) {
+                  if (b < min_c) min_c = b;
+                  if (b > max_c) max_c = b;
+                }
+            if (max_c < 0) return false;
+            ink_w = max_c - min_c + 1;
+            return true;
+          };
+          const auto sample_glyph = [&](const uint8_t (*e)[8], int min_c, int ink_w, int gw,
+                                        int h, int tx, int ty) {
+            const double y0 = (double) ty * 7.0 / h, y1 = (double) (ty + 1) * 7.0 / h;
+            const double x0 = min_c + (double) tx * ink_w / gw, x1 = min_c + (double) (tx + 1) * ink_w / gw;
+            double sum = 0, area = 0;
+            for (int sy = (int) floor(y0); (double) sy < y1; sy++) {
+              if (sy < 0 || sy > 6) continue;
+              const double ry = std::min(y1, (double) sy + 1) - std::max(y0, (double) sy);
+              for (int sx = (int) floor(x0); (double) sx < ceil(x1) && (double) sx <= x0 + ink_w; sx++) {
+                if (sx < 0 || sx > 4) continue;
+                const double rx = std::min(x1, (double) sx + 1) - std::max(x0, (double) sx);
+                if (rx <= 0) continue;
+                sum += ry * rx * (double) (((*e)[sy + 1] >> (4 - sx)) & 1);
+                area += ry * rx;
+              }
+            }
+            return area > 0 && (sum / area) >= 0.45;
+          };
+          const auto char_adv = [&](char ch, int full, bool bold) {
+            const auto e = find_glyph(ch);
+            if (!e) return std::max(2, (int) std::lround(full * 0.5)) + 1;
+            int min_c, ink_w;
+            glyph_ink(e, min_c, ink_w);
+            const int gw = std::max(1, (int) std::lround((double) ink_w * full / 5));
+            return gw + (bold ? 1 : 0) + 1;
+          };
+          const int h = std::max(2, std::min(16, (int) std::lround((double) id(clock_size).state)));
+          const int full = std::max(2, (int) std::lround(5.0 * h / 7));
+          const bool inv = id(clock_inv).state;
+          const bool bold = id(clock_bold).state;
+          const int ox = (int) id(clock_x).state, oy = (int) id(clock_y).state;
+          std::vector<int> advs;
+          int total = 0;
+          for (char ch : fmt) {
+            const int a = char_adv(ch, full, bold);
+            advs.push_back(a);
+            total += a;
+          }
+          if (!fmt.empty()) total -= 1;
+          const auto fill_px = [&](int x, int y, bool on) {
+            if (x >= 0 && x < W && y >= 0 && y < H)
+              d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
+          };
+          if (inv)
+            for (int yy = oy - 1; yy < oy - 1 + h + 2; yy++)
+              for (int xx = ox - 1; xx < ox - 1 + total + 2; xx++)
+                fill_px(xx, yy, true);
+          int cx = ox;
+          for (size_t i = 0; i < fmt.size(); i++) {
+            const char ch = fmt[i];
+            const auto e = find_glyph(ch);
+            if (!e) { cx += advs[i]; continue; }
+            int min_c, ink_w;
+            glyph_ink(e, min_c, ink_w);
+            const int gw = std::max(1, (int) std::lround((double) ink_w * full / 5));
+            for (int ty = 0; ty < h; ty++)
+              for (int tx = 0; tx < gw; tx++)
+                if (sample_glyph(e, min_c, ink_w, gw, h, tx, ty)) {
+                  fill_px(cx + tx, oy + ty, !inv);
+                  if (bold) fill_px(cx + tx + 1, oy + ty, !inv);
+                }
+            cx += advs[i];
+            if (cx >= W + full) break;
+          }
+          d->send_bitmap();
+
+text:
+  # Uhr-Format, gerendert wird auf dem ESP (siehe script_refresh_clock)
+  - platform: template
+    id: clock_fmt
+    name: Clock Format
+    mode: text
+    max_length: 16
+    optimistic: true
+    restore_value: true
+    initial_value: "%H:%M"
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+text_sensor:
+  # Groesse des Displays als Status ("28x16") - die Lovelace-Karte liest
+  # diese Entity und baut ihr Pixel-Grid automatisch passend.
+  - platform: template
+    name: Display Info
+    id: display_info
+    lambda: |-
+      return std::string("${disp_width}x${disp_height}");
+
+number:
+  - platform: template
+    name: Clock X
+    id: clock_x
+    min_value: -2
+    max_value: ${disp_width}
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  - platform: template
+    name: Clock Y
+    id: clock_y
+    min_value: -2
+    max_value: ${disp_height}
+    step: 1
+    initial_value: 5
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  - platform: template
+    name: Clock Size
+    id: clock_size
+    min_value: 5
+    max_value: 16
+    step: 1
+    initial_value: 7
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  - platform: template
+    name: Display Update Interval
+    id: update_interval_s
+    min_value: 1
+    max_value: 60
+    step: 1
+    initial_value: 5
+    unit_of_measurement: s
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: id(flip_display).set_update_interval(((uint32_t) x) * 1000);
+
+switch:
+  - platform: template
+    name: Display Clock
+    id: clock_on
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+    turn_off_action:
+      then:
+        # Uhr abschalten: Basis ohne Uhr erneut senden
+        - lambda: |-
+            auto *d = id(flip_display);
+            const int W = ${disp_width}, H = ${disp_height};
+            const size_t need = ((size_t) W * H + 7) / 8;
+            if (id(base_bits).size() != need)
+              id(base_bits).assign(need, 0);
+            for (int y = 0; y < H; y++)
+              for (int x = 0; x < W; x++) {
+                const size_t idx = (size_t) y * W + x;
+                d->draw_pixel_at(x, y,
+                    (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
+              }
+            d->send_bitmap();
+
+  - platform: template
+    name: Clock Invert
+    id: clock_inv
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+    turn_off_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  - platform: template
+    name: Clock Bold
+    id: clock_bold
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+    turn_off_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  # Blinken: schaltet die Basis-Anzeige sekündlich ein/aus
+  - platform: template
+    name: Display Blink
+    id: blink_sw
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      then:
+        - lambda: id(blink_on) = true;
+    turn_off_action:
+      then:
+        - lambda: |-
+            id(blink_on) = false;
+            // Basis ohne Blink-Wiederholung erneut senden
+            if (id(clock_on).state) {
+              id(clock_last) = "";
+              id(script_refresh_clock).execute();
+            }
+
+interval:
+  # Uhr: laeuft komplett auf dem ESP, sekundengenau ohne HA-Roundtrip
+  - interval: 1s
+    then:
+      - script.execute: script_refresh_clock
+
+  # Blinken (nur wenn Uhr aus ist; die Uhr hat Vorrang)
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(blink_on) || id(clock_on).state)
+            return;
+          static bool blink_phase = false;
+          blink_phase = !blink_phase;
+          auto *d = id(flip_display);
+          const int W = ${disp_width}, H = ${disp_height};
+          const size_t need = ((size_t) W * H + 7) / 8;
+          if (id(base_bits).size() != need)
+            id(base_bits).assign(need, 0);
+          for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+              const size_t idx = (size_t) y * W + x;
+              const bool on = !blink_phase &&
+                              (((id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u) != 0);
+              d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
+            }
+          d->send_bitmap();
+
+button:
+  - platform: template
+    name: Display Fill
+    on_press:
+      then:
+        - lambda: |-
+            id(flip_display).fill_display();
+            const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
+            id(base_bits).assign(need, 0xFF);
+            id(bitmap_active) = true;
+            if (id(clock_on).state) {
+              id(clock_last) = "";
+              id(script_refresh_clock).execute();
+            }
+
+  - platform: template
+    name: Display Clear
+    on_press:
+      then:
+        - lambda: |-
+            id(bitmap_active) = false;
+            id(flip_display).clear_display();
+            const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
+            id(base_bits).assign(need, 0);
+            if (id(clock_on).state) {
+              id(clock_last) = "";
+              id(script_refresh_clock).execute();
+            }
+
+display:
+  - platform: mobitec
+    id: flip_display
+    uart_id: flip_uart
+    update_interval: ${disp_update_interval}
+    width: ${disp_width}
+    height: ${disp_height}
+    header_width: ${disp_header_width}
+    header_height: ${disp_header_height}
+    address: ${disp_address}
+    bitmap: false
+    auto_clear_enabled: false
+    lambda: |-
+      if (id(bitmap_active) || id(blink_on) || id(clock_on)) {
+        return;
+      }
+
+light:
+  - platform: esp32_rmt_led_strip
+    name: ESP LED Strip1
+    id: light_esp32_rmt_led_strip_1
+    pin: ${led_pin}
+    num_leds: 3
+    default_transition_length: 0.5s
+    channel_colors: WRGB
+    rmt_symbols: 128
+    max_refresh_rate: 16ms
+    bit0_high: 300ns
+    bit0_low: 950ns
+    bit1_high: 700ns
+    bit1_low: 600ns
+    reset_low: 300us
+    use_psram: false
+    restore_mode: RESTORE_DEFAULT_ON
+    effects:
+      - addressable_twinkle:
+          twinkle_probability: 5%
+      - addressable_random_twinkle:
+      - addressable_rainbow:
+      - pulse:
