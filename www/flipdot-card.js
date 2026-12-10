@@ -232,7 +232,8 @@ class FlipdotCard extends HTMLElement {
     sendText.className = "fd-btn primary";
     sendText.textContent = "Senden";
     sendText.addEventListener("click", () => {
-      this.hass.callService("text", this._cfg.text_entity.split(".")[1], {
+      this.hass.callService("text", "set_value", {
+        entity_id: this._cfg.text_entity,
         value: txtInput.value,
       });
     });
@@ -262,11 +263,10 @@ class FlipdotCard extends HTMLElement {
     sendPx.textContent = "Als Pixeltext senden";
     sendPx.addEventListener("click", () => {
       if (!this._tplResult && this._tplResult !== "") return;
-      this.hass.callService(
-        "text",
-        this._cfg.pixeltext_entity.split(".")[1],
-        { value: this._tplResult }
-      );
+      this.hass.callService("text", "set_value", {
+        entity_id: this._cfg.pixeltext_entity,
+        value: this._tplResult,
+      });
     });
     secTpl.appendChild(tpl);
     secTpl.appendChild(preview);
@@ -301,7 +301,8 @@ class FlipdotCard extends HTMLElement {
       fontSel.appendChild(opt);
     });
     fontSel.addEventListener("change", () => {
-      this.hass.callService("select", this._cfg.font_entity.split(".")[1], {
+      this.hass.callService("select", "select_option", {
+        entity_id: this._cfg.font_entity,
         option: fontSel.value,
       });
     });
@@ -316,7 +317,8 @@ class FlipdotCard extends HTMLElement {
     intInput.max = 60;
     intInput.value = intState ? intState.state : 5;
     intInput.addEventListener("change", () => {
-      this.hass.callService("number", this._cfg.interval_entity.split(".")[1], {
+      this.hass.callService("number", "set_value", {
+        entity_id: this._cfg.interval_entity,
         value: Number(intInput.value),
       });
     });
@@ -331,7 +333,9 @@ class FlipdotCard extends HTMLElement {
       blBtn.classList.toggle("active", !!on);
     };
     blBtn.addEventListener("click", () => {
-      this.hass.callService("switch", this._cfg.blink_entity.split(".")[1], {});
+      this.hass.callService("switch", "toggle", {
+        entity_id: this._cfg.blink_entity,
+      });
     });
     mkRow("Text blinken lassen").appendChild(blBtn);
 
