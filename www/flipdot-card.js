@@ -229,19 +229,8 @@ class FlipdotCard extends HTMLElement {
     btnRow.className = "fd-flex";
     ctlCol.appendChild(btnRow);
     mkBtn(btnRow, "An Display senden", () => this._sendBitmap(), "");
-    mkBtn(btnRow, "Clear (Display)", () =>
-      this.hass.callService("esphome", this._cfg.clear_service, {}));
-    const btnRow2 = document.createElement("div");
-    btnRow2.className = "fd-flex";
-    ctlCol.appendChild(btnRow2);
-    mkBtn(btnRow2, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
-    mkBtn(btnRow2, "Leeren", () => this._forEachPaint((x, y) => this._paint[y][x] = false));
-    mkBtn(btnRow2, "Smiley", () => {
-      this._forEachPaint((x, y) => this._paint[y][x] = false);
-      L.drawBmp(this._paint, this._cols, this._rows, "Smiley",
-        Math.floor((this._cols - 16) / 2), 0, 1, false);
-      this._redrawGrid();
-    });
+    mkBtn(btnRow, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
+    mkBtn(btnRow, "Alles aus", () => this._forEachPaint((x, y) => this._paint[y][x] = false));
     const bmpRow = document.createElement("div");
     bmpRow.className = "fd-flex";
     ctlCol.appendChild(bmpRow);
@@ -276,34 +265,7 @@ class FlipdotCard extends HTMLElement {
       bmpName.value = name;
       this._render();
     });
-    const bmpSel = document.createElement("select");
-    bmpSel.className = "fd-sl";
-    bmpSel.style.flex = "0 0 130px";
-    const refreshBmps = () => {
-      const names = Object.keys(this._loadLS("flipdot-bmps", {}));
-      bmpSel.innerHTML = "";
-      names.forEach((n) => {
-        const o = document.createElement("option");
-        o.value = n; o.textContent = n;
-        bmpSel.appendChild(o);
-      });
-      if (!names.length) {
-        const o = document.createElement("option");
-        o.textContent = "(keine eigene Grafik)";
-        bmpSel.appendChild(o);
-      }
-    };
-    refreshBmps();
-    bmpRow.appendChild(bmpSel);
-    mkBtn(bmpRow, "Grafik \u2715", () => {
-      const custom = this._loadLS("flipdot-bmps", {});
-      if (bmpSel.value && custom[bmpSel.value]) {
-        delete custom[bmpSel.value];
-        this._saveLS("flipdot-bmps", custom);
-        refreshBmps();
-        this._render();
-      }
-    });
+
 
     const secElem = mkSection("Elemente", leftCol);
     const addRow = document.createElement("div");
