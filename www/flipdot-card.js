@@ -40,6 +40,7 @@ class FlipdotCard extends HTMLElement {
 
   disconnectedCallback() {
     this._clearSubs();
+    this._removeDocStops();
     if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
   }
 
@@ -78,6 +79,9 @@ class FlipdotCard extends HTMLElement {
   _render() {
     const L = window.FLIPDOT_LIB;
     const c = this._content;
+    this._removeDocStops();
+    this._painting = undefined;
+    this._lastPaint = undefined;
     c.innerHTML = "";
     // Eigene Bitmaps (aus dem Pixel-Editor) in die Lib mergen
     const custom = this._loadLS("flipdot-bmps", {});
@@ -101,8 +105,7 @@ grid-template-columns:repeat(var(--fd-cols,28),auto);
 background:#0c0c0c; width:max-content; max-width:100%;
 box-shadow:inset 0 1px 4px rgba(0,0,0,.6); }
 .fd-cell { width:13px; height:13px; border-radius:50%;
-background:rgba(255,230,0,.13); cursor:pointer; touch-action:none;
-transition:background .08s; }
+background:rgba(255,230,0,.13); cursor:pointer; touch-action:none; }
 .fd-cell.on { background:#ffe600; box-shadow:0 0 7px rgba(255,230,0,.75); }
 .fd-flex { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px; }
 .fd-btn { height:32px; padding:0 13px; border-radius:999px; border:none;
@@ -206,21 +209,32 @@ color:var(--secondary-text-color,#9ba3af); }
       const cell = cellFrom(ev);
       if (!cell) return;
       this._painting = cell.dataset.p !== "1";
+      this._lastPaint = { x: Number(cell.dataset.x), y: Number(cell.dataset.y) };
       this._applyPaint(cell);
       ev.preventDefault();
     });
     grid.addEventListener("pointermove", (ev) => {
       if (this._painting === undefined) return;
       const cell = cellFrom(ev);
-      if (cell) this._applyPaint(cell);
+      if (cell) this._paintTo(cell);
     });
-    const stop = () => { this._painting = undefined; };
+    const stop = () => {
+      this._painting = undefined;
+      this._lastPaint = undefined;
+    };
     grid.addEventListener("pointerup", stop);
     grid.addEventListener("pointerleave", stop);
+    // Global: Malen immer sauber beenden, auch wenn ausserhalb losgelassen wird
+    this._removeDocStops();
+    this._docStops = [
+      ["pointerup", stop],
+      ["pointercancel", stop],
+    ];
+    this._docStops.forEach(([n, fn]) => document.addEventListener(n, fn));
     // Fallback: pro-Zelle-Handler, falls elementFromPoint durch Overlays gestoert wird
     this._cells.forEach((cellEl) => {
       cellEl.addEventListener("pointerenter", () => {
-        if (this._painting !== undefined) this._applyPaint(cellEl);
+        if (this._painting !== undefined) this._paintTo(cellEl);
       });
     });
     const btnRow = document.createElement("div");
@@ -715,6 +729,34 @@ color:var(--secondary-text-color,#9ba3af); }
     this._paint[y][x] = this._painting;
     cell.dataset.p = this._painting ? "1" : "0";
     cell.classList.toggle("on", !!(this._painting || this._elemOn[y][x]));
+  }
+
+  // Vom letzten gemalten Pixel eine durchgehende Linie zur Zielzelle ziehen,
+  // damit schnelles Ziehen keine Luecken laesst.
+  _paintTo(cell) {
+    const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
+    if (this._lastPaint) {
+      let x0 = this._lastPaint.x, y0 = this._lastPaint.y;
+      const dx = Math.abs(x - x0), sx = x0 < x ? 1 : -1;
+      const dy = -Math.abs(y - y0), sy = y0 < y ? 1 : -1;
+      let err = dx + dy;
+      for (;;) {
+        const c = this._cells[y0 * this._cols + x0];
+        if (c) this._applyPaint(c);
+        if (x0 === x && y0 === y) break;
+        const e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+      }
+    } else {
+      this._applyPaint(cell);
+    }
+    this._lastPaint = { x, y };
+  }
+
+  _removeDocStops() {
+    (this._docStops || []).forEach(([n, fn]) => document.removeEventListener(n, fn));
+    this._docStops = [];
   }
 
   _forEachPaint(fn) {
