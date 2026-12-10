@@ -88,11 +88,14 @@ class FlipdotCard extends HTMLElement {
     Object.keys(custom).forEach((n) => { L.BITMAPS[n] = custom[n]; });
     const css = document.createElement("style");
     css.textContent = `.fd-wrap, .fd-wrap * { box-sizing:border-box; }
-.fd-wrap { display:grid; grid-template-columns:repeat(auto-fit,minmax(380px,1fr));
-gap:10px; align-items:start; }
+.fd-wrap { display:grid; grid-template-columns:1fr; gap:10px; align-items:start; }
+@media (min-width:900px) {
+.fd-wrap { grid-template-columns:minmax(0,3fr) minmax(320px,2fr); }
+.fd-sec.span2 { grid-column:1 / -1; } }
 .fd-sec { background:var(--card-background-color,rgba(125,125,125,.12));
 border-radius:16px; padding:14px; }
-.fd-sec.span2 { grid-column:1 / -1; }
+.fd-status span { white-space:normal; }
+.fd-tilebox { border-radius:16px; overflow:hidden; }
 .fd-sec h3 { margin:0 0 10px 0; font-size:11px; font-weight:700;
 text-transform:uppercase; letter-spacing:1.2px;
 color:var(--secondary-text-color,#9ba3af); }
@@ -243,16 +246,19 @@ color:var(--secondary-text-color,#9ba3af); }
     btnRow.className = "fd-flex";
     secEditor.appendChild(btnRow);
     mkBtn(btnRow, "An Display senden", () => this._sendBitmap(), "");
-    mkBtn(btnRow, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
-    mkBtn(btnRow, "Leeren", () => this._forEachPaint((x, y) => this._paint[y][x] = false));
-    mkBtn(btnRow, "Smiley", () => {
+    mkBtn(btnRow, "Clear (Display)", () =>
+      this.hass.callService("esphome", this._cfg.clear_service, {}));
+    const btnRow2 = document.createElement("div");
+    btnRow2.className = "fd-flex";
+    secEditor.appendChild(btnRow2);
+    mkBtn(btnRow2, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
+    mkBtn(btnRow2, "Leeren", () => this._forEachPaint((x, y) => this._paint[y][x] = false));
+    mkBtn(btnRow2, "Smiley", () => {
       this._forEachPaint((x, y) => this._paint[y][x] = false);
       L.drawBmp(this._paint, this._cols, this._rows, "Smiley",
         Math.floor((this._cols - 16) / 2), 0, 1, false);
       this._redrawGrid();
     });
-    mkBtn(btnRow, "Clear (Display)", () =>
-      this.hass.callService("esphome", this._cfg.clear_service, {}));
     const bmpRow = document.createElement("div");
     bmpRow.className = "fd-flex";
     secEditor.appendChild(bmpRow);
@@ -480,6 +486,8 @@ color:var(--secondary-text-color,#9ba3af); }
 
     const secLed = mkSection("LED");
     if (customElements.get("hui-tile-card")) {
+      const tilebox = document.createElement("div");
+      tilebox.className = "fd-tilebox";
       const tile = document.createElement("hui-tile-card");
       tile.setConfig({
         type: "tile",
@@ -496,7 +504,8 @@ color:var(--secondary-text-color,#9ba3af); }
         features_position: "bottom",
       });
       tile.hass = this.hass;
-      secLed.appendChild(tile);
+      tilebox.appendChild(tile);
+      secLed.appendChild(tilebox);
       this._ledTile = tile;
     } else {
       this._ledTile = null;
