@@ -79,6 +79,9 @@ class FlipdotCard extends HTMLElement {
     const L = window.FLIPDOT_LIB;
     const c = this._content;
     c.innerHTML = "";
+    // Eigene Bitmaps (aus dem Pixel-Editor) in die Lib mergen
+    const custom = this._loadLS("flipdot-bmps", {});
+    Object.keys(custom).forEach((n) => { L.BITMAPS[n] = custom[n]; });
     const css = document.createElement("style");
     css.textContent = `.fd-wrap, .fd-wrap * { box-sizing:border-box; }
 .fd-wrap { display:flex; flex-direction:column; gap:10px; }
@@ -194,7 +197,10 @@ color:var(--secondary-text-color,#9ba3af); }
     secEditor.appendChild(gridbox);
     const cellFrom = (ev) => {
       const el = document.elementFromPoint(ev.clientX, ev.clientY);
-      return el && el.classList && el.classList.contains("fd-cell") ? el : null;
+      if (el && el.classList && el.classList.contains("fd-cell")) return el;
+      // Fallback: Zelle direkt unter dem Event-Target suchen
+      const tgt = ev.target && ev.target.closest ? ev.target.closest(".fd-cell") : null;
+      return tgt || null;
     };
     grid.addEventListener("pointerdown", (ev) => {
       const cell = cellFrom(ev);
@@ -211,6 +217,12 @@ color:var(--secondary-text-color,#9ba3af); }
     const stop = () => { this._painting = undefined; };
     grid.addEventListener("pointerup", stop);
     grid.addEventListener("pointerleave", stop);
+    // Fallback: pro-Zelle-Handler, falls elementFromPoint durch Overlays gestoert wird
+    this._cells.forEach((cellEl) => {
+      cellEl.addEventListener("pointerenter", () => {
+        if (this._painting !== undefined) this._applyPaint(cellEl);
+      });
+    });
     const btnRow = document.createElement("div");
     btnRow.className = "fd-flex";
     secEditor.appendChild(btnRow);
@@ -225,6 +237,68 @@ color:var(--secondary-text-color,#9ba3af); }
     });
     mkBtn(btnRow, "Clear (Display)", () =>
       this.hass.callService("esphome", this._cfg.clear_service, {}));
+    const bmpRow = document.createElement("div");
+    bmpRow.className = "fd-flex";
+    secEditor.appendChild(bmpRow);
+    const bmpName = document.createElement("input");
+    bmpName.type = "text";
+    bmpName.className = "fd-in";
+    bmpName.style.flex = "0 0 110px";
+    bmpName.placeholder = "Grafikname";
+    bmpRow.appendChild(bmpName);
+    mkBtn(bmpRow, "Als Grafik speichern", () => {
+      // Bounding-Box der gemalten Pixel ermitteln
+      let minX = this._cols, minY = this._rows, maxX = -1, maxY = -1;
+      for (let y = 0; y < this._rows; y++)
+        for (let x = 0; x < this._cols; x++)
+          if (this._paint[y][x]) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+          }
+      if (maxX < 0) return; // nichts gemalt
+      const art = [];
+      for (let y = minY; y <= maxY; y++) {
+        let row = "";
+        for (let x = minX; x <= maxX; x++) row += this._paint[y][x] ? "#" : ".";
+        art.push(row);
+      }
+      const name = bmpName.value.trim() || ("Grafik " + Date.now());
+      const custom = this._loadLS("flipdot-bmps", {});
+      custom[name] = art;
+      this._saveLS("flipdot-bmps", custom);
+      bmpName.value = name;
+      this._render();
+    });
+    const bmpSel = document.createElement("select");
+    bmpSel.className = "fd-sl";
+    bmpSel.style.flex = "0 0 130px";
+    const refreshBmps = () => {
+      const names = Object.keys(this._loadLS("flipdot-bmps", {}));
+      bmpSel.innerHTML = "";
+      names.forEach((n) => {
+        const o = document.createElement("option");
+        o.value = n; o.textContent = n;
+        bmpSel.appendChild(o);
+      });
+      if (!names.length) {
+        const o = document.createElement("option");
+        o.textContent = "(keine eigene Grafik)";
+        bmpSel.appendChild(o);
+      }
+    };
+    refreshBmps();
+    bmpRow.appendChild(bmpSel);
+    mkBtn(bmpRow, "Grafik \u2715", () => {
+      const custom = this._loadLS("flipdot-bmps", {});
+      if (bmpSel.value && custom[bmpSel.value]) {
+        delete custom[bmpSel.value];
+        this._saveLS("flipdot-bmps", custom);
+        refreshBmps();
+        this._render();
+      }
+    });
 
     const secElem = mkSection("Elemente");
     const addRow = document.createElement("div");
