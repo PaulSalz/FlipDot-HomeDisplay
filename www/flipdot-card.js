@@ -87,7 +87,15 @@ class FlipdotCard extends HTMLElement {
     const custom = this._loadLS("flipdot-bmps", {});
     Object.keys(custom).forEach((n) => { L.BITMAPS[n] = custom[n]; });
     const css = document.createElement("style");
-    css.textContent = `.fd-wrap,.fd-wrap *{box-sizing:border-box;}.fd-wrap{display:flex;flex-direction:column;gap:10px;}.fd-mainrow{display:flex;flex-direction:column;gap:10px;min-width:0;}.fd-col{display:flex;flex-direction:column;gap:10px;min-width:0;flex:1 1 auto;}.fd-col .fd-sec{flex:1 1 auto;min-height:0;}@media (min-width:900px){.fd-mainrow{flex-direction:row;align-items:stretch;}.fd-col.left{flex:3 1 0;}.fd-col.right{flex:2 1 0;}}.fd-sec{background:var(--card-background-color,rgba(125,125,125,.12));border-radius:16px;padding:14px;}.fd-status span{white-space:normal;}.fd-tilebox{border-radius:16px;overflow:hidden;}.fd-sec h3{margin:0 0 10px 0;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--secondary-text-color,#9ba3af);}.fd-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--secondary-text-color,#9ba3af);}.fd-dot{width:9px;height:9px;border-radius:50%;background:#3fbf5f;box-shadow:0 0 6px rgba(63,191,95,.8);}.fd-dot.off{background:#bf3f3f;box-shadow:0 0 6px rgba(191,63,63,.8);}.fd-gridbox{overflow-x:auto;}.fd-grid{display:grid;gap:2px;padding:10px;border-radius:12px;grid-template-columns:repeat(var(--fd-cols,28),auto);background:#0c0c0c;width:max-content;max-width:100%;box-shadow:inset 0 1px 4px rgba(0,0,0,.6);}.fd-cell{width:13px;height:13px;border-radius:50%;background:rgba(255,230,0,.13);cursor:pointer;touch-action:none;}.fd-cell.on{background:#ffe600;box-shadow:0 0 7px rgba(255,230,0,.75);}.fd-flex{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;}.fd-btn{height:32px;padding:0 13px;border-radius:999px;border:none;cursor:pointer;font-size:12.5px;font-weight:600;font-family:inherit;color:#1a1a1a;background:#ffe600;transition:filter .15s,transform .05s;}.fd-btn:hover{filter:brightness(1.12);}.fd-btn:active{transform:scale(.97);}.fd-btn.sec{background:rgba(255,230,0,.16);color:var(--primary-text-color,#fff);}.fd-btn.sec:hover{background:rgba(255,230,0,.3);}.fd-btn.act{background:rgba(255,230,0,.45);color:#1a1a1a;}.fd-in,.fd-tpl,.fd-sl{height:32px;padding:0 9px;font-size:12.5px;background:rgba(125,125,125,.16);border:1px solid rgba(125,125,125,.3);border-radius:8px;color:var(--primary-text-color,#fff);font-family:inherit;outline:none;flex:1;min-width:0;}.fd-tpl{height:auto;min-height:32px;padding:6px 9px;width:100%;font-family:monospace;resize:none;}.fd-in:focus,.fd-tpl:focus,.fd-sl:focus{border-color:#ffe600;}.fd-num{width:46px;flex:0 0 auto;text-align:center;}.fd-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}.fd-lbl{color:var(--secondary-text-color,#9ba3af);font-size:12px;}.fd-elem{border:1px solid rgba(125,125,125,.25);border-radius:12px;padding:8px;margin-top:8px;display:flex;flex-direction:column;gap:5px;}.fd-elem .fd-row{gap:5px;}.fd-x{font-size:11px;color:var(--secondary-text-color,#9ba3af);}.fd-chk{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--secondary-text-color,#9ba3af);}.fd-chk input{accent-color:#ffe600;}.fd-wrap{user-select:text;-webkit-user-select:text;}.fd-grid{user-select:none;-webkit-user-select:none;}`;
+    css.textContent = `.fd-wrap,.fd-wrap *{box-sizing:border-box;}.fd-wrap{display:flex;flex-direction:column;gap:10px;}.fd-mainrow{display:flex;flex-direction:column;gap:10px;min-width:0;}.fd-col{display:flex;flex-direction:column;gap:10px;min-width:0;flex:1 1 auto;}.fd-col .fd-sec{flex:1 1 auto;min-height:0;}@media (min-width:900px){.fd-mainrow{flex-direction:row;align-items:stretch;}.fd-col.left{flex:3 1 0;}.fd-col.right{flex:2 1 0;}}.fd-sec{background:var(--card-background-color,rgba(125,125,125,.12));border-radius:16px;padding:14px;}.fd-status span{white-space:normal;}.fd-tilebox{border-radius:16px;overflow:hidden;}.fd-sec h3{margin:0 0 10px 0;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--secondary-text-color,#9ba3af);}.fd-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--secondary-text-color,#9ba3af);}.fd-dot{width:9px;height:9px;border-radius:50%;background:#3fbf5f;box-shadow:0 0 6px rgba(63,191,95,.8);}.fd-dot.off{background:#bf3f3f;box-shadow:0 0 6px rgba(191,63,63,.8);}.fd-editorrow{display:flex;flex-direction:column;gap:12px;flex:1 1 auto;min-height:0;min-width:0;}
+@media (min-width:900px){.fd-editorrow{flex-direction:row;align-items:stretch;}}
+.fd-gridbox{overflow:auto;display:flex;align-items:center;justify-content:center;flex:1 1 auto;min-height:300px;min-width:0;}
+.fd-ctlcol{display:flex;flex-direction:column;gap:8px;flex:0 0 240px;justify-content:center;min-width:0;}
+.fd-ctlcol .fd-flex{flex-direction:column;align-items:stretch;flex-wrap:nowrap;margin-top:0;gap:6px;}
+.fd-ctlcol .fd-btn{width:100%;}
+.fd-ctlcol .fd-in,.fd-ctlcol .fd-sl{flex:1 1 auto;width:100%;}
+.fd-grid{display:grid;gap:2px;padding:10px;border-radius:12px;grid-template-columns:repeat(var(--fd-cols,28),auto);background:#0c0c0c;box-shadow:inset 0 1px 4px rgba(0,0,0,.6);}
+.fd-cell{width:18px;height:18px;border-radius:50%;background:rgba(255,230,0,.13);cursor:pointer;touch-action:none;}.fd-cell.on{background:#ffe600;box-shadow:0 0 7px rgba(255,230,0,.75);}.fd-flex{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;}.fd-btn{height:32px;padding:0 13px;border-radius:999px;border:none;cursor:pointer;font-size:12.5px;font-weight:600;font-family:inherit;color:#1a1a1a;background:#ffe600;transition:filter .15s,transform .05s;}.fd-btn:hover{filter:brightness(1.12);}.fd-btn:active{transform:scale(.97);}.fd-btn.sec{background:rgba(255,230,0,.16);color:var(--primary-text-color,#fff);}.fd-btn.sec:hover{background:rgba(255,230,0,.3);}.fd-btn.act{background:rgba(255,230,0,.45);color:#1a1a1a;}.fd-in,.fd-tpl,.fd-sl{height:32px;padding:0 9px;font-size:12.5px;background:rgba(125,125,125,.16);border:1px solid rgba(125,125,125,.3);border-radius:8px;color:var(--primary-text-color,#fff);font-family:inherit;outline:none;flex:1;min-width:0;}.fd-tpl{height:auto;min-height:32px;padding:6px 9px;width:100%;font-family:monospace;resize:none;}.fd-in:focus,.fd-tpl:focus,.fd-sl:focus{border-color:#ffe600;}.fd-num{width:46px;flex:0 0 auto;text-align:center;}.fd-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}.fd-lbl{color:var(--secondary-text-color,#9ba3af);font-size:12px;}.fd-elem{border:1px solid rgba(125,125,125,.25);border-radius:12px;padding:8px;margin-top:8px;display:flex;flex-direction:column;gap:5px;}.fd-elem .fd-row{gap:5px;}.fd-x{font-size:11px;color:var(--secondary-text-color,#9ba3af);}.fd-chk{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--secondary-text-color,#9ba3af);}.fd-chk input{accent-color:#ffe600;}.fd-wrap{user-select:text;-webkit-user-select:text;}.fd-grid{user-select:none;-webkit-user-select:none;}`;
     c.appendChild(css);
     const wrap = document.createElement("div");
     wrap.className = "fd-wrap";
@@ -171,7 +179,13 @@ class FlipdotCard extends HTMLElement {
       }
     }
     gridbox.appendChild(grid);
-    secEditor.appendChild(gridbox);
+    const editorRow = document.createElement("div");
+    editorRow.className = "fd-editorrow";
+    const ctlCol = document.createElement("div");
+    ctlCol.className = "fd-ctlcol";
+    editorRow.appendChild(gridbox);
+    editorRow.appendChild(ctlCol);
+    secEditor.appendChild(editorRow);
     const cellFrom = (ev) => {
       const el = document.elementFromPoint(ev.clientX, ev.clientY);
       if (el && el.classList && el.classList.contains("fd-cell")) return el;
@@ -213,13 +227,13 @@ class FlipdotCard extends HTMLElement {
     });
     const btnRow = document.createElement("div");
     btnRow.className = "fd-flex";
-    secEditor.appendChild(btnRow);
+    ctlCol.appendChild(btnRow);
     mkBtn(btnRow, "An Display senden", () => this._sendBitmap(), "");
     mkBtn(btnRow, "Clear (Display)", () =>
       this.hass.callService("esphome", this._cfg.clear_service, {}));
     const btnRow2 = document.createElement("div");
     btnRow2.className = "fd-flex";
-    secEditor.appendChild(btnRow2);
+    ctlCol.appendChild(btnRow2);
     mkBtn(btnRow2, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
     mkBtn(btnRow2, "Leeren", () => this._forEachPaint((x, y) => this._paint[y][x] = false));
     mkBtn(btnRow2, "Smiley", () => {
@@ -230,7 +244,7 @@ class FlipdotCard extends HTMLElement {
     });
     const bmpRow = document.createElement("div");
     bmpRow.className = "fd-flex";
-    secEditor.appendChild(bmpRow);
+    ctlCol.appendChild(bmpRow);
     const bmpName = document.createElement("input");
     bmpName.type = "text";
     bmpName.className = "fd-in";
