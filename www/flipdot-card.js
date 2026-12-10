@@ -335,22 +335,38 @@ class FlipdotCard extends HTMLElement {
       blBtn.classList.toggle("act", !!(st && st.state === "on"));
     };
 
-    // ---------- LED ----------
+    // ---------- LED (native Tile-Karte) ----------
     const secLed = mkSection("LED");
-    const ledRow = document.createElement("div");
-    ledRow.className = "fd-flex";
-    secLed.appendChild(ledRow);
-    const ledBtn = mkBtn(ledRow, "LED: …", () => {
-      const ev = new Event("hass-more-info", { bubbles: true, composed: true });
-      ev.detail = { entityId: this._cfg.light_entity };
-      this.dispatchEvent(ev);
-    });
-    this._syncLed = () => {
-      const st = this.hass.states[this._cfg.light_entity];
-      ledBtn.textContent = st && st.state === "on"
-        ? "LED AN – tippen für Steuerung"
-        : "LED AUS – tippen für Steuerung";
-    };
+    if (customElements.get("hui-tile-card")) {
+      const tile = document.createElement("hui-tile-card");
+      tile.setConfig({
+        type: "tile",
+        entity: this._cfg.light_entity,
+        show_entity_picture: false,
+        hide_state: false,
+        state_content: ["brightness", "effect"],
+        vertical: false,
+        features: [
+          { type: "light-effect" },
+          { type: "light-brightness" },
+          { type: "light-color-favorites" },
+        ],
+        features_position: "bottom",
+      });
+      tile.hass = this.hass;
+      secLed.appendChild(tile);
+      this._ledTile = tile;
+    } else {
+      this._ledTile = null;
+      const ledRow = document.createElement("div");
+      ledRow.className = "fd-flex";
+      secLed.appendChild(ledRow);
+      mkBtn(ledRow, "LED – tippen für Steuerung", () => {
+        const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+        ev.detail = { entityId: this._cfg.light_entity };
+        this.dispatchEvent(ev);
+      });
+    }
 
     this._subscribeTemplates();
     this._redrawGrid();
@@ -534,7 +550,7 @@ class FlipdotCard extends HTMLElement {
     if (upd && upd.attributes.installed_version)
       this._elsStatus.stVer.textContent = "v" + upd.attributes.installed_version;
     if (this._syncBlink) this._syncBlink();
-    if (this._syncLed) this._syncLed();
+    if (this._ledTile) this._ledTile.hass = this.hass;
   }
 
   set hass(hass) {
