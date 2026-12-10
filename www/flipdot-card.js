@@ -147,7 +147,7 @@ class FlipdotCard extends HTMLElement {
     }
     this._libTries = 0;
 
-    const secStatus = mkSection("Display"), statusRow = document.createElement("div");
+    const secStatus = mkSection("Display", leftCol), statusRow = document.createElement("div");
     statusRow.className = "fd-status";
     const dot = document.createElement("div");
     dot.className = "fd-dot";
@@ -160,7 +160,7 @@ class FlipdotCard extends HTMLElement {
     secStatus.appendChild(statusRow);
     this._elsStatus = { dot, stOnline, stUpd, stVer };
 
-    const secEditor = mkSection("Pixel-Editor"), gridbox = document.createElement("div");
+    const secEditor = mkSection("Pixel-Editor", leftCol), gridbox = document.createElement("div");
     gridbox.className = "fd-gridbox";
     const grid = document.createElement("div");
     grid.className = "fd-grid";
