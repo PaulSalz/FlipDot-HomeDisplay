@@ -21,10 +21,13 @@ class FlipdotCard extends HTMLElement {
     this._elements = this._loadLS("flipdot-elements", []);
     this._elements.forEach((el) => {
       if (!el.t) el.t = el.tpl ? "tpl" : "text"; // Migration alte Elemente
-      if (!el.s) el.s = 1;
+      // Migration: alte Scale-Werte (1x/2x) fuer Text-Elemente -> Hoehe (7/14)
+      if (el.t !== "bmp" && el.s >= 1 && el.s <= 2) el.s = el.s === 2 ? 14 : 7;
+      if (!el.s) el.s = el.t === "bmp" ? 1 : 7;
       delete el.tpl;
     });
     this._autoSend = localStorage.getItem("flipdot-autosend") === "1";
+    this._autoInt = Number(localStorage.getItem("flipdot-autoint")) || 15;
     this._subs = [];
     if (this._content && this._hass) this._render();
   }
@@ -228,22 +231,14 @@ color:var(--secondary-text-color,#9ba3af); }
     addRow.className = "fd-row";
     secElem.appendChild(addRow);
     const add = (t, def) => {
-      this._elements.push(Object.assign({ t, x: 0, y: 0, s: 1, inv: false }, def));
+      this._elements.push(Object.assign({ t, x: 0, y: 0, s: t === "bmp" ? 1 : 7, inv: false }, def));
       this._saveElements();
       this._render();
     };
     mkBtn(addRow, "+ Text", () => add("text", { text: "Text" }));
     mkBtn(addRow, "+ Vorlage", () => add("tpl", { text: "{{ now().strftime('%H:%M') }}", y: 4 }));
-    mkBtn(addRow, "+ Uhr", () => add("clock", { fmt: "%H:%M", y: 4 }));
+    mkBtn(addRow, "+ Uhr", () => add("clock", { fmt: "%H:%M", y: 5 }));
     mkBtn(addRow, "+ Grafik", () => add("bmp", { bmp: Object.keys(L.BITMAPS)[0] }));
-    const autoBtn = mkBtn(addRow, this._autoSend ? "Auto-Send AN" : "Auto-Send AUS", () => {
-      this._autoSend = !this._autoSend;
-      localStorage.setItem("flipdot-autosend", this._autoSend ? "1" : "0");
-      autoBtn.textContent = this._autoSend ? "Auto-Send AN" : "Auto-Send AUS";
-      autoBtn.classList.toggle("act", this._autoSend);
-    });
-    autoBtn.classList.toggle("act", this._autoSend);
-
     const layRow = document.createElement("div");
     layRow.className = "fd-row";
     layRow.style.marginTop = "6px";
@@ -275,7 +270,7 @@ color:var(--secondary-text-color,#9ba3af); }
       const name = layName.value.trim() || laySel.value || ("Layout " + Date.now());
       const layouts = this._loadLS("flipdot-layouts", {});
       layouts[name] = {
-        els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, text: e.text, fmt: e.fmt, bmp: e.bmp })),
+        els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp })),
         paint: L.hexRows(this._paint, this._cols, this._rows),
       };
       this._saveLS("flipdot-layouts", layouts);
@@ -301,22 +296,50 @@ color:var(--secondary-text-color,#9ba3af); }
     secElem.appendChild(elemList);
     this._elements.forEach((el, i) => elemList.appendChild(this._elemRow(el, i)));
 
-    const secText = mkSection("Text (native Display-Font)");
-    const tr = document.createElement("div");
-    tr.className = "fd-row";
-    secText.appendChild(tr);
-    const txtInput = document.createElement("input");
-    txtInput.type = "text";
-    txtInput.className = "fd-in";
-    txtInput.placeholder = "Text fürs Display";
-    const st0 = this.hass.states[this._cfg.text_entity];
-    if (st0 && st0.state && st0.state !== "unknown") txtInput.value = st0.state;
-    tr.appendChild(txtInput);
-    mkBtn(tr, "Senden", () => {
-      this.hass.callService("text", "set_value", {
-        entity_id: this._cfg.text_entity, value: txtInput.value,
-      });
-    }, "sec");
+    const secAuto = mkSection("Auto-Update");
+    const ar1 = document.createElement("div");
+    ar1.className = "fd-flex";
+    const arLbl = document.createElement("span");
+    arLbl.className = "fd-lbl";
+    arLbl.textContent = "Intervall:";
+    arLbl.style.flex = "0 0 70px";
+    ar1.appendChild(arLbl);
+    const intSel = document.createElement("select");
+    intSel.className = "fd-sl";
+    intSel.style.flex = "0 0 90px";
+    [5, 10, 15, 30, 60, 300, 900].forEach((v) => {
+      const o = document.createElement("option");
+      o.value = v; o.textContent = v < 60 ? v + " s" : (v / 60) + " min";
+      if (v === this._autoInt) o.selected = true;
+      intSel.appendChild(o);
+    });
+    intSel.addEventListener("change", () => {
+      this._autoInt = Number(intSel.value);
+      localStorage.setItem("flipdot-autoint", String(this._autoInt));
+      this._startClock();
+      this._syncAutoSt();
+    });
+    ar1.appendChild(intSel);
+    const autoBtn = mkBtn(ar1, "", () => {
+      this._autoSend = !this._autoSend;
+      localStorage.setItem("flipdot-autosend", this._autoSend ? "1" : "0");
+      this._syncAutoSt();
+      if (this._autoSend) this._sendBitmap();
+    });
+    secAuto.appendChild(ar1);
+    const autoSt = document.createElement("div");
+    autoSt.className = "fd-x";
+    secAuto.appendChild(autoSt);
+    this._syncAutoSt = () => {
+      const iv = this._autoInt >= 60 ? Math.round(this._autoInt / 60) + " min" : this._autoInt + " s";
+      autoBtn.textContent = this._autoSend ? "Automatisch senden: AN" : "Automatisch senden: AUS";
+      autoBtn.classList.toggle("act", this._autoSend);
+      autoBtn.classList.remove("sec");
+      autoSt.textContent = this._autoSend
+        ? "Aktiv: Layout wird alle " + iv + " neu gesendet (nur solange dieses Dashboard ge\u00f6ffnet ist)."
+        : "Aus: Inhalt wird nur manuell \u00fcber 'An Display senden' \u00fcbertragen.";
+    };
+    this._syncAutoSt();
 
     const secCfg = mkSection("Einstellungen");
     const mkRow = (label) => {
@@ -422,22 +445,45 @@ color:var(--secondary-text-color,#9ba3af); }
     row1.appendChild(this._num(el.x, (v) => { el.x = v; this._saveElements(); this._redrawGrid(); }));
     mkLbl("Y:");
     row1.appendChild(this._num(el.y, (v) => { el.y = v; this._saveElements(); this._redrawGrid(); }));
-    mkLbl("Größe:");
+    const isBmp = el.t === "bmp";
+    mkLbl(isBmp ? "Größe:" : "Höhe:");
     const scaleSel = document.createElement("select");
     scaleSel.className = "fd-sl";
-    scaleSel.style.flex = "0 0 62px";
-    ["1x", "2x"].forEach((o, i) => {
-      const opt = document.createElement("option");
-      opt.value = i + 1; opt.textContent = o;
-      if ((el.s || 1) === i + 1) opt.selected = true;
-      scaleSel.appendChild(opt);
-    });
+    scaleSel.style.flex = "0 0 " + (isBmp ? "62px" : "70px");
+    if (isBmp) {
+      ["1x", "2x"].forEach((o, i2) => {
+        const opt = document.createElement("option");
+        opt.value = i2 + 1; opt.textContent = o;
+        if ((el.s || 1) === i2 + 1) opt.selected = true;
+        scaleSel.appendChild(opt);
+      });
+    } else {
+      for (let hh = 5; hh <= 16; hh++) {
+        const opt = document.createElement("option");
+        opt.value = hh; opt.textContent = hh + "px";
+        if ((el.s || 7) === hh) opt.selected = true;
+        scaleSel.appendChild(opt);
+      }
+    }
     scaleSel.addEventListener("change", () => {
       el.s = Number(scaleSel.value);
-      this._saveElements();
-      this._redrawGrid();
+      this._saveElements(); this._redrawGrid();
     });
     row1.appendChild(scaleSel);
+    if (!isBmp) {
+      const bchk = document.createElement("label");
+      bchk.className = "fd-chk";
+      const bcb = document.createElement("input");
+      bcb.type = "checkbox";
+      bcb.checked = !!el.bold;
+      bcb.addEventListener("change", () => {
+        el.bold = bcb.checked;
+        this._saveElements(); this._redrawGrid();
+      });
+      bchk.appendChild(bcb);
+      bchk.appendChild(document.createTextNode("Bold"));
+      row1.appendChild(bchk);
+    }
     const chk = document.createElement("label");
     chk.className = "fd-chk";
     const cb = document.createElement("input");
@@ -445,8 +491,7 @@ color:var(--secondary-text-color,#9ba3af); }
     cb.checked = !!el.inv;
     cb.addEventListener("change", () => {
       el.inv = cb.checked;
-      this._saveElements();
-      this._redrawGrid();
+      this._saveElements(); this._redrawGrid();
     });
     chk.appendChild(cb);
     chk.appendChild(document.createTextNode("Inv"));
@@ -558,8 +603,7 @@ color:var(--secondary-text-color,#9ba3af); }
 
   _startClock() {
     if (this._clockTimer) clearInterval(this._clockTimer);
-    const hasClock = this._elements.some((e) => e.t === "clock");
-    if (!hasClock) return;
+    if (!this._elements.some((e) => e.t === "clock") && !this._autoSend) return;
     const tick = () => {
       this._elements.forEach((e) => {
         if (e.t === "clock" && e._prevEl) this._updatePreviewText(e, e._prevEl);
@@ -568,7 +612,7 @@ color:var(--secondary-text-color,#9ba3af); }
       if (this._autoSend) this._sendBitmap();
     };
     tick();
-    this._clockTimer = setInterval(tick, 15000);
+    this._clockTimer = setInterval(tick, Math.min(15, this._autoInt || 15) * 1000);
   }
 
   _redrawGrid() {
@@ -577,11 +621,11 @@ color:var(--secondary-text-color,#9ba3af); }
     this._elemOn = [];
     for (let y = 0; y < this._rows; y++) this._elemOn.push(new Array(this._cols).fill(false));
     this._elements.forEach((el) => {
-      if (el.t === "text") L.drawText(this._elemOn, this._cols, this._rows, el.text, el.x, el.y, el.s || 1, el.inv);
+      if (el.t === "text") L.drawText(this._elemOn, this._cols, this._rows, el.text, el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "tpl") L.drawText(this._elemOn, this._cols, this._rows,
-        el.result !== undefined ? el.result : "", el.x, el.y, el.s || 1, el.inv);
+        el.result !== undefined ? el.result : "", el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "clock") L.drawText(this._elemOn, this._cols, this._rows,
-        L.formatClock(el.fmt), el.x, el.y, el.s || 1, el.inv);
+        L.formatClock(el.fmt), el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "bmp") L.drawBmp(this._elemOn, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
     });
     for (let y = 0; y < this._rows; y++)

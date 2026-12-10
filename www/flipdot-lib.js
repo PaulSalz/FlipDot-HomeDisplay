@@ -41,10 +41,22 @@
 
   const narrow = (ch) => ".,:'".indexOf(ch) >= 0;
 
-  function textWidth(text, scale) {
+  function glyphGeom(h, bold) {
+    h = Math.max(2, Math.min(16, Math.round(h || 7)));
+    let w = Math.max(2, Math.round(5 * h / 7));
+    if (bold) w = w + 1;
+    return { h, w, bold };
+  }
+
+  function charWidth(ch, h, bold) {
+    const g = glyphGeom(h, bold);
+    return narrow(ch) ? Math.max(1, Math.round(g.w * 0.55)) : g.w + 1;
+  }
+
+  function textWidth(text, h, bold) {
     let w = 0;
-    for (const ch of String(text)) w += (narrow(ch) ? 3 : 6) * (scale || 1);
-    return Math.max(0, w - (scale || 1));
+    for (const ch of String(text)) w += charWidth(ch, h, bold);
+    return Math.max(0, w - 1);
   }
 
   function fill(grid, cols, rows, x, y, on) {
@@ -56,20 +68,30 @@
       for (let xx = x; xx < x + w; xx++) fill(grid, cols, rows, xx, yy, on);
   }
 
-  function drawText(grid, cols, rows, text, ox, oy, scale, invert) {
-    scale = scale || 1;
+  // Text mit Zielhoehe h (Dots, 5..16) und optional bold zeichnen.
+  // Die 5x7-Glyphen werden mit Nearest-Neighbour auf die Zielhoehe skaliert.
+  function drawText(grid, cols, rows, text, ox, oy, h, invert, bold) {
+    const geo = glyphGeom(h, bold);
     text = String(text);
-    if (invert) fillRect(grid, cols, rows, ox, oy, textWidth(text, scale), 7 * scale, true);
+    if (invert) fillRect(grid, cols, rows, ox, oy, textWidth(text, h, bold), geo.h, true);
     let cx = ox;
     for (const ch of text) {
       const g = FONT[ch];
-      if (!g) { cx += 6 * scale; continue; }
-      for (let r = 0; r < 7; r++)
-        for (let b = 0; b < 5; b++)
-          if ((g[r] >> (4 - b)) & 1)
-            fillRect(grid, cols, rows, cx + b * scale, oy + r * scale, scale, scale, !invert);
-      cx += (narrow(ch) ? 3 : 6) * scale;
-      if (cx >= cols + scale) break;
+      if (!g) { cx += charWidth(" ", h, bold); continue; }
+      const adv = charWidth(ch, h, bold);
+      const gw = bold ? geo.w - 1 : geo.w;
+      for (let ty = 0; ty < geo.h; ty++) {
+        const r = Math.min(6, Math.floor(ty * 7 / geo.h));
+        for (let tx = 0; tx < gw; tx++) {
+          const b = Math.min(4, Math.floor(tx * 5 / gw));
+          if ((g[r] >> (4 - b)) & 1) {
+            fill(grid, cols, rows, cx + tx, oy + ty, !invert);
+            if (bold) fill(grid, cols, rows, cx + tx + 1, oy + ty, !invert);
+          }
+        }
+      }
+      cx += adv;
+      if (cx >= cols + geo.w) break;
     }
   }
 
@@ -121,7 +143,7 @@
   }
 
   window.FLIPDOT_LIB = {
-    FONT, BITMAPS, textWidth, drawText, drawBmp, bmpSize,
+    FONT, BITMAPS, textWidth, drawText, drawBmp, bmpSize, glyphGeom,
     hexRows, parseHex, formatClock,
   };
 })();
