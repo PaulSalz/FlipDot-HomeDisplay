@@ -237,10 +237,12 @@ class FlipdotCard extends HTMLElement {
     const bmpName = document.createElement("input");
     bmpName.type = "text";
     bmpName.className = "fd-in";
-    bmpName.style.flex = "0 0 110px";
+    bmpName.style.flex = "0 0 auto";
+    bmpName.style.width = "120px";
+    bmpName.style.alignSelf = "center";
     bmpName.placeholder = "Grafikname";
     bmpRow.appendChild(bmpName);
-    mkBtn(bmpRow, "Als Grafik speichern", () => {
+    bmpRow.insertBefore(mkBtn(bmpRow, "Als Grafik speichern", () => {
       // Bounding-Box der gemalten Pixel ermitteln
       let minX = this._cols, minY = this._rows, maxX = -1, maxY = -1;
       for (let y = 0; y < this._rows; y++)
@@ -264,7 +266,7 @@ class FlipdotCard extends HTMLElement {
       this._saveLS("flipdot-bmps", custom);
       bmpName.value = name;
       this._render();
-    });
+    }), bmpName);
 
 
     const secElem = mkSection("Elemente", leftCol);
