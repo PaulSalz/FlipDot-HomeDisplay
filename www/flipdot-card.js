@@ -88,10 +88,14 @@ class FlipdotCard extends HTMLElement {
     Object.keys(custom).forEach((n) => { L.BITMAPS[n] = custom[n]; });
     const css = document.createElement("style");
     css.textContent = `.fd-wrap, .fd-wrap * { box-sizing:border-box; }
-.fd-wrap { display:grid; grid-template-columns:1fr; gap:10px; align-items:start; }
+.fd-wrap { display:flex; flex-direction:column; gap:10px; }
+.fd-mainrow { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.fd-col { display:flex; flex-direction:column; gap:10px; min-width:0; flex:1 1 auto; }
+.fd-col .fd-sec { flex:1 1 auto; min-height:0; }
 @media (min-width:900px) {
-.fd-wrap { grid-template-columns:minmax(0,3fr) minmax(320px,2fr); }
-.fd-sec.span2 { grid-column:1 / -1; } }
+.fd-mainrow { flex-direction:row; align-items:stretch; }
+.fd-col.left { flex:3 1 0; }
+.fd-col.right { flex:2 1 0; } }
 .fd-sec { background:var(--card-background-color,rgba(125,125,125,.12));
 border-radius:16px; padding:14px; }
 .fd-status span { white-space:normal; }
@@ -142,15 +146,24 @@ color:var(--secondary-text-color,#9ba3af); }
     const wrap = document.createElement("div");
     wrap.className = "fd-wrap";
     c.appendChild(wrap);
-    const mkSection = (t) => {
+    const mkSection = (t, parent) => {
       const s = document.createElement("div");
       s.className = "fd-sec";
       const h = document.createElement("h3");
       h.textContent = t;
       s.appendChild(h);
-      wrap.appendChild(s);
+      (parent || wrap).appendChild(s);
       return s;
     };
+    const mainRow = document.createElement("div");
+    mainRow.className = "fd-mainrow";
+    wrap.appendChild(mainRow);
+    const leftCol = document.createElement("div");
+    leftCol.className = "fd-col left";
+    const rightCol = document.createElement("div");
+    rightCol.className = "fd-col right";
+    mainRow.appendChild(leftCol);
+    mainRow.appendChild(rightCol);
     const mkBtn = (parent, label, fn, cls) => {
       const b = document.createElement("button");
       b.className = "fd-btn " + (cls || "sec");
@@ -169,7 +182,6 @@ color:var(--secondary-text-color,#9ba3af); }
     }
 
     const secStatus = mkSection("Display"), statusRow = document.createElement("div");
-    secStatus.classList.add("span2");
     statusRow.className = "fd-status";
     const dot = document.createElement("div");
     dot.className = "fd-dot";
@@ -183,7 +195,6 @@ color:var(--secondary-text-color,#9ba3af); }
     this._elsStatus = { dot, stOnline, stUpd, stVer };
 
     const secEditor = mkSection("Pixel-Editor"), gridbox = document.createElement("div");
-    secEditor.classList.add("span2");
     gridbox.className = "fd-gridbox";
     const grid = document.createElement("div");
     grid.className = "fd-grid";
@@ -322,7 +333,7 @@ color:var(--secondary-text-color,#9ba3af); }
       }
     });
 
-    const secElem = mkSection("Elemente");
+    const secElem = mkSection("Elemente", leftCol);
     const addRow = document.createElement("div");
     addRow.className = "fd-row";
     secElem.appendChild(addRow);
@@ -392,7 +403,7 @@ color:var(--secondary-text-color,#9ba3af); }
     secElem.appendChild(elemList);
     this._elements.forEach((el, i) => elemList.appendChild(this._elemRow(el, i)));
 
-    const secAuto = mkSection("Auto-Update");
+    const secAuto = mkSection("Auto-Update", rightCol);
     const ar1 = document.createElement("div");
     ar1.className = "fd-flex";
     const arLbl = document.createElement("span");
@@ -437,7 +448,7 @@ color:var(--secondary-text-color,#9ba3af); }
     };
     this._syncAutoSt();
 
-    const secCfg = mkSection("Einstellungen");
+    const secCfg = mkSection("Einstellungen", rightCol);
     const mkRow = (label) => {
       const r = document.createElement("div");
       r.className = "fd-flex";
@@ -484,7 +495,7 @@ color:var(--secondary-text-color,#9ba3af); }
       blBtn.classList.toggle("act", !!(st && st.state === "on"));
     };
 
-    const secLed = mkSection("LED");
+    const secLed = mkSection("LED", rightCol);
     if (customElements.get("hui-tile-card")) {
       const tilebox = document.createElement("div");
       tilebox.className = "fd-tilebox";
