@@ -37,13 +37,20 @@ api:
                 if (v & (0x80000000 >> x))
                   d->draw_pixel_at(x, y, COLOR_ON);
             }
+            // Empfangenes Bild als Basis sichern: die Uhr (falls aktiv)
+            // stellt es jede Sekunde wieder her und zeichnet sich obendrauf.
+            d->snapshot_base();
             d->send_bitmap();
             id(bitmap_active) = true;
+            if (id(clock_on).state)
+              id(script_refresh_clock).execute();
     - action: clear_bitmap
       then:
         - lambda: |-
             id(bitmap_active) = false;
             id(flip_display).clear_display();
+            // Basis auch loeschen, sonst wuerde die Uhr das alte Bild wiederherstellen
+            id(flip_display).snapshot_base();
 
 external_components:
   - source:
@@ -93,6 +100,55 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  - id: clock_last
+    type: std::string
+    restore_value: false
+    initial_value: ""
+
+# Zeitquelle fuer die auf dem ESP gerenderte Uhr (sekundengenau,
+# RS485-Update ohne Home-Assistant-Roundtrip)
+time:
+  - platform: sntp
+    id: flip_time
+    timezone: Europe/Berlin
+
+# Uhr-Bild neu aufbauen: Basis wiederherstellen, Uhr-Text zeichnen, senden.
+# Wird sekuendlich und bei jeder Konfig-Aenderung aufgerufen (dedup siehe Lambda).
+script:
+  - id: script_refresh_clock
+    then:
+      - lambda: |-
+          if (!id(clock_on).state)
+            return;
+          const auto now = id(flip_time).now();
+          if (!now.is_valid())
+            return;
+          auto two = [](int v) {
+            char b[3];
+            snprintf(b, sizeof(b), "%02d", v);
+            return std::string(b);
+          };
+          std::string fmt = id(clock_fmt).state;
+          if (fmt.empty())
+            fmt = "%H:%M";
+          auto rep = [&fmt](const std::string &k, const std::string &v) {
+            size_t p;
+            while ((p = fmt.find(k)) != std::string::npos)
+              fmt.replace(p, k.size(), v);
+          };
+          rep("%H", two(now.hour));
+          rep("%M", two(now.minute));
+          rep("%S", two(now.second));
+          rep("%d", two(now.day_of_month));
+          rep("%m", two(now.month));
+          if (fmt == id(clock_last))
+            return;  // Bitmap unveraendert -> nichts senden
+          id(clock_last) = fmt;
+          auto *d = id(flip_display);
+          d->restore_base();
+          d->draw_text_px((int) id(clock_x).state, (int) id(clock_y).state,
+                          (int) id(clock_size).state, id(clock_inv).state, id(clock_bold).state, fmt);
+          d->send_bitmap();
 
 text:
   - platform: template
@@ -130,8 +186,25 @@ text:
               for (int x = 0; x < ${disp_width}; x++)
                 d->draw_pixel_at(x, y, COLOR_OFF);
             d->print(0, 0, id(small_font), TextAlign::TOP_LEFT, text.c_str());
+            d->snapshot_base();
             d->send_bitmap();
             id(bitmap_active) = true;
+            if (id(clock_on).state)
+              id(script_refresh_clock).execute();
+
+  # Uhr-Format, gerendert wird auf dem ESP (siehe script_refresh_clock)
+  - platform: template
+    id: clock_fmt
+    name: Clock Format
+    mode: text
+    max_length: 16
+    optimistic: true
+    restore_value: true
+    initial_value: "%H:%M"
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";  # Dedup zuruecksetzen -> sofort neu zeichnen
+        - script.execute: script_refresh_clock
 
 text_sensor:
   # Groesse des Displays als Status (z. B. "28x16") – die Lovelace-Karte
@@ -143,6 +216,48 @@ text_sensor:
       return std::string("${disp_width}x${disp_height}");
 
 number:
+  - platform: template
+    name: Clock X
+    id: clock_x
+    min_value: -2
+    max_value: ${disp_width}
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  - platform: template
+    name: Clock Y
+    id: clock_y
+    min_value: -2
+    max_value: ${disp_height}
+    step: 1
+    initial_value: 5
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  - platform: template
+    name: Clock Size
+    id: clock_size
+    min_value: 5
+    max_value: 16
+    step: 1
+    initial_value: 7
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
   - platform: template
     name: Display Update Interval
     id: update_interval_s
@@ -173,6 +288,50 @@ select:
 
 switch:
   - platform: template
+    name: Display Clock
+    id: clock_on
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+    turn_off_action:
+      then:
+        # Uhr abschalten: Basis ohne Uhr erneut senden
+        - lambda: |-
+            id(flip_display).restore_base();
+            id(flip_display).send_bitmap();
+
+  - platform: template
+    name: Clock Invert
+    id: clock_inv
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+    turn_off_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  - platform: template
+    name: Clock Bold
+    id: clock_bold
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+    turn_off_action:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: script_refresh_clock
+
+  - platform: template
     name: Display Blink
     id: display_blink
     optimistic: true
@@ -190,11 +349,16 @@ switch:
             id(flip_display).update();
 
 interval:
+  # Uhr: laeuft komplett auf dem ESP, sekundengenau ohne HA-Roundtrip
+  - interval: 1s
+    then:
+      - script.execute: script_refresh_clock
+
   - interval: 1s
     then:
       - lambda: |-
           static bool blink_phase = false;
-          if (!id(blink_on) || id(bitmap_active)) {
+          if (!id(blink_on) || id(bitmap_active) || id(clock_on).state) {
             return;
           }
           blink_phase = !blink_phase;
@@ -217,6 +381,7 @@ button:
       then:
         - lambda: |-
             id(flip_display).fill_display();
+            id(flip_display).snapshot_base();
             id(bitmap_active) = true;
 
   - platform: template
@@ -226,7 +391,10 @@ button:
         - lambda: |-
             id(bitmap_active) = false;
             id(flip_display).clear_display();
+            id(flip_display).snapshot_base();
             id(display_text).publish_state("");
+            if (id(clock_on).state)
+              id(script_refresh_clock).execute();
 
   - platform: template
     name: Display Smiley
@@ -247,8 +415,11 @@ button:
               for (int col = 0; col < 16; col++)
                 if (smiley[row] & (0x8000 >> col))
                   d->draw_pixel_at(off + col, row, COLOR_ON);
+            d->snapshot_base();
             d->send_bitmap();
             id(bitmap_active) = true;
+            if (id(clock_on).state)
+              id(script_refresh_clock).execute();
 
   - platform: template
     name: Display Resend
@@ -277,7 +448,7 @@ display:
     bitmap: false
     auto_clear_enabled: false
     lambda: |-
-      if (id(bitmap_active) || id(blink_on)) {
+      if (id(bitmap_active) || id(blink_on) || id(clock_on).state) {
         return;
       }
       const std::string text = id(display_text).state;

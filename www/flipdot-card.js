@@ -11,6 +11,13 @@ class FlipdotCard extends HTMLElement {
       light_entity: "light.flip_klein_esp_led_strip1",
       info_entity: "sensor.flip_klein_display_info",
       update_entity: "update.esp_flip_klein_firmware",
+      clock_switch: "switch.flip_klein_display_clock",
+      clock_x: "number.flip_klein_clock_x",
+      clock_y: "number.flip_klein_clock_y",
+      clock_size: "number.flip_klein_clock_size",
+      clock_fmt: "text.flip_klein_clock_format",
+      clock_inv: "switch.flip_klein_clock_invert",
+      clock_bold: "switch.flip_klein_clock_bold",
     };
   }
 
@@ -42,6 +49,7 @@ class FlipdotCard extends HTMLElement {
     this._clearSubs();
     this._removeDocStops();
     if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
+    if (this._autoTimer) { clearInterval(this._autoTimer); this._autoTimer = null; }
   }
 
   _loadLS(key, fallback) {
@@ -166,9 +174,14 @@ class FlipdotCard extends HTMLElement {
     grid.className = "fd-grid";
     grid.style.setProperty("--fd-cols", this._cols);
     this._cells = [];
-    this._paint = [];
+    // Paint nur neu anlegen, wenn es nicht existiert oder falsche Groesse hat
+    // (sonst wuerde _render z.B. ein gerade geladenes Layout leeren)
+    if (!this._paint || this._paint.length !== this._rows ||
+        !this._paint[0] || this._paint[0].length !== this._cols) {
+      this._paint = [];
+      for (let y = 0; y < this._rows; y++) this._paint.push(new Array(this._cols).fill(false));
+    }
     for (let y = 0; y < this._rows; y++) {
-      this._paint.push(new Array(this._cols).fill(false));
       for (let x = 0; x < this._cols; x++) {
         const cell = document.createElement("div");
         cell.className = "fd-cell";
@@ -384,6 +397,7 @@ class FlipdotCard extends HTMLElement {
       this._autoSend = !this._autoSend;
       localStorage.setItem("flipdot-autosend", this._autoSend ? "1" : "0");
       this._syncAutoSt();
+      this._startClock();
       if (this._autoSend) this._sendBitmap();
     });
     secAuto.appendChild(ar1);
@@ -632,7 +646,7 @@ class FlipdotCard extends HTMLElement {
   _updatePreviewText(el, prev) {
     if (el.t === "text") prev.textContent = "→ " + (el.text || "");
     else if (el.t === "tpl") prev.textContent = "→ " + (el.result !== undefined ? el.result : "(…)");
-    else if (el.t === "clock") prev.textContent = "→ " + window.FLIPDOT_LIB.formatClock(el.fmt);
+    else if (el.t === "clock") prev.textContent = "→ " + window.FLIPDOT_LIB.formatClock(el.fmt) + " (gerendert auf dem ESP, 1 s)";
     else if (el.t === "bmp") {
       const s = window.FLIPDOT_LIB.bmpSize(el.bmp, el.s || 1);
       prev.textContent = "→ " + el.bmp + (s ? " (" + s.w + "×" + s.h + ")" : "");
@@ -654,43 +668,64 @@ class FlipdotCard extends HTMLElement {
     this._clearSubs();
     this._elements.forEach((el, i) => {
       if (el.t !== "tpl") return;
-      this._subs.push(this.hass.connection.subscribeMessage((msg) => {
+      this.hass.connection.subscribeMessage((msg) => {
         this._elements[i].result = msg.result;
         if (this._elements[i]._prevEl)
           this._updatePreviewText(this._elements[i], this._elements[i]._prevEl);
         this._redrawGrid();
-        if (this._autoSend) this._sendBitmap();
-      }, { type: "render_template", template: el.text }));
+        // Vorlagen live aufs Display: sofort senden, aber max. 1x/Sekunde
+        if (this._autoSend && Date.now() - (this._lastSend || 0) > 900) this._sendBitmap();
+      }, { type: "render_template", template: el.text })
+        .then((unsub) => this._subs.push(unsub))
+        .catch((err) => {
+          this._elements[i].result = "(Fehler: " + String((err && err.message) || err).slice(0, 60) + ")";
+          if (this._elements[i]._prevEl) this._updatePreviewText(this._elements[i], this._elements[i]._prevEl);
+          this._redrawGrid();
+        });
     });
   }
 
+  // Uhr + Vorlagen-Vorschau tickt sekündlich (reine Vorschau, kein Senden).
+  // Das Senden macht der Autosend-Timer im konfigurierten Intervall.
   _startClock() {
-    if (this._clockTimer) clearInterval(this._clockTimer);
-    if (!this._elements.some((e) => e.t === "clock") && !this._autoSend) return;
-    const tick = () => {
-      this._elements.forEach((e) => {
-        if (e.t === "clock" && e._prevEl) this._updatePreviewText(e, e._prevEl);
-      });
-      this._redrawGrid();
-      if (this._autoSend) this._sendBitmap();
-    };
-    tick();
-    this._clockTimer = setInterval(tick, Math.min(15, this._autoInt || 15) * 1000);
+    if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
+    if (this._autoTimer) { clearInterval(this._autoTimer); this._autoTimer = null; }
+    if (this._elements.some((e) => e.t === "clock")) {
+      const tick = () => {
+        this._elements.forEach((e) => {
+          if (e.t === "clock" && e._prevEl) this._updatePreviewText(e, e._prevEl);
+        });
+        this._redrawGrid();
+      };
+      tick();
+      this._clockTimer = setInterval(tick, 1000);
+    }
+    if (this._autoSend)
+      this._autoTimer = setInterval(() => this._sendBitmap(), (this._autoInt || 15) * 1000);
+  }
+
+  // Element-Layer als Bool-Grid; skipClock: Uhr-Pixel weglassen, denn die
+  // Uhr wird auf dem ESP gerendert und darf nicht in der Basis-Bitmap landen.
+  _elemGrid(skipClock) {
+    const L = window.FLIPDOT_LIB;
+    const g = [];
+    for (let y = 0; y < this._rows; y++) g.push(new Array(this._cols).fill(false));
+    this._elements.forEach((el) => {
+      if (skipClock && el.t === "clock") return;
+      if (el.t === "text") L.drawText(g, this._cols, this._rows, el.text, el.x, el.y, el.s || 7, el.inv, !!el.bold);
+      else if (el.t === "tpl") L.drawText(g, this._cols, this._rows,
+        el.result !== undefined ? el.result : "", el.x, el.y, el.s || 7, el.inv, !!el.bold);
+      else if (el.t === "clock") L.drawText(g, this._cols, this._rows,
+        L.formatClock(el.fmt), el.x, el.y, el.s || 7, el.inv, !!el.bold);
+      else if (el.t === "bmp") L.drawBmp(g, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
+    });
+    return g;
   }
 
   _redrawGrid() {
     const L = window.FLIPDOT_LIB;
     if (!L) return;
-    this._elemOn = [];
-    for (let y = 0; y < this._rows; y++) this._elemOn.push(new Array(this._cols).fill(false));
-    this._elements.forEach((el) => {
-      if (el.t === "text") L.drawText(this._elemOn, this._cols, this._rows, el.text, el.x, el.y, el.s || 7, el.inv, !!el.bold);
-      else if (el.t === "tpl") L.drawText(this._elemOn, this._cols, this._rows,
-        el.result !== undefined ? el.result : "", el.x, el.y, el.s || 7, el.inv, !!el.bold);
-      else if (el.t === "clock") L.drawText(this._elemOn, this._cols, this._rows,
-        L.formatClock(el.fmt), el.x, el.y, el.s || 7, el.inv, !!el.bold);
-      else if (el.t === "bmp") L.drawBmp(this._elemOn, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
-    });
+    this._elemOn = this._elemGrid(false);
     for (let y = 0; y < this._rows; y++)
       for (let x = 0; x < this._cols; x++) {
         const cell = this._cells[y * this._cols + x];
@@ -742,16 +777,51 @@ class FlipdotCard extends HTMLElement {
 
   _sendBitmap() {
     const L = window.FLIPDOT_LIB;
+    this._syncClockCfg();
+    const base = this._elemGrid(true);  // ohne Uhr-Pixel: die zeichnet der ESP selbst
     const grid = [];
     for (let y = 0; y < this._rows; y++) {
       const row = new Array(this._cols);
       for (let x = 0; x < this._cols; x++)
-        row[x] = !!(this._paint[y][x] || (this._elemOn && this._elemOn[y][x]));
+        row[x] = !!(this._paint[y][x] || base[y][x]);
       grid.push(row);
     }
+    this._lastSend = Date.now();
     this.hass.callService("esphome", this._cfg.draw_service, {
       rows: L.hexRows(grid, this._cols, this._rows),
     });
+  }
+
+  // Uhr-Einstellungen (Position, Groesse, Format, Invertiert, Bold) an die
+  // ESP-Entities pushen. Nur bei Abweichung, damit nichts gespammt wird.
+  _syncClockCfg() {
+    if (!this.hass) return;
+    const st = (id) => this.hass.states[id];
+    const sw = st(this._cfg.clock_switch);
+    if (!sw) return;  // Firmware noch ohne Uhr-Entities
+    const el = this._elements.find((e) => e.t === "clock");
+    const call = (dom, svc, data) => this.hass.callService(dom, svc, data);
+    if (el && sw.state !== "on") call("switch", "turn_on", { entity_id: this._cfg.clock_switch });
+    if (!el && sw.state === "on") call("switch", "turn_off", { entity_id: this._cfg.clock_switch });
+    if (!el) return;
+    const num = (ent, val) => {
+      const s = st(ent);
+      if (s && Number(s.state) !== Number(val))
+        call("number", "set_value", { entity_id: ent, value: Number(val) });
+    };
+    num(this._cfg.clock_x, el.x || 0);
+    num(this._cfg.clock_y, el.y || 0);
+    num(this._cfg.clock_size, el.s || 7);
+    const f = st(this._cfg.clock_fmt);
+    if (f && f.state !== (el.fmt || "%H:%M"))
+      call("text", "set_value", { entity_id: this._cfg.clock_fmt, value: el.fmt || "%H:%M" });
+    const boolSw = (ent, want) => {
+      const s = st(ent);
+      if (s && s.state !== "unavailable" && (s.state === "on") !== !!want)
+        call("switch", "toggle", { entity_id: ent });
+    };
+    boolSw(this._cfg.clock_inv, el.inv);
+    boolSw(this._cfg.clock_bold, !!el.bold);
   }
 
   _syncDynamic() {
