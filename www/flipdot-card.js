@@ -230,7 +230,10 @@ class FlipdotCard extends HTMLElement {
     ctlCol.appendChild(btnRow);
     mkBtn(btnRow, "An Display senden", () => this._sendBitmap(), "");
     mkBtn(btnRow, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
-    mkBtn(btnRow, "Alles aus", () => this._forEachPaint((x, y) => this._paint[y][x] = false));
+    mkBtn(btnRow, "Alles aus", () => {
+      this._forEachPaint((x, y) => this._paint[y][x] = false);
+      this._sendBitmap();
+    });
     const bmpRow = document.createElement("div");
     bmpRow.className = "fd-flex";
     ctlCol.appendChild(bmpRow);
