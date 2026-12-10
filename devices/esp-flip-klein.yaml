@@ -12,7 +12,6 @@ substitutions:
   disp_update_interval: 5s  # Takt des Display-Lambdas
   # ---------------- Peripherie ----------------
   led_pin: GPIO18
-  relay_pin: GPIO19
 
 esphome:
   name: ${name}
@@ -189,14 +188,6 @@ switch:
         - lambda: |-
             id(blink_on) = false;
             id(flip_display).update();
-
-  - platform: gpio
-    name: Relay 1
-    id: relay1
-    restore_mode: RESTORE_DEFAULT_OFF
-    pin:
-      number: ${relay_pin}
-      inverted: true
 
 interval:
   - interval: 1s
