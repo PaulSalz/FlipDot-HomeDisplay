@@ -130,3 +130,26 @@ Das Dashboard sendet über native-API-Services:
 - Scrollen für lange Pixeltexte
 - Uhr-Modus (Template im Dashboard statt `loop_state`-Logik auf dem Device)
 - Optional: Umstellung des Treibers auf `DisplayBuffer`/`draw_absolute_pixel_internal`
+
+## Lovelace-Karte (Dashboard `flipdot-display`)
+
+Die Karte besteht aus **zwei Ressourcen** (HA-Inline-Ressourcen sind auf ~24 KB begrenzt):
+
+| Datei | Zweck | HA-Ressourcen-ID |
+|---|---|---|
+| `www/flipdot-lib.js` | 5×7-Font, Bitmaps (Smiley/Weihnachtsbaum/Herz/Pac-Man), Zeichen-/Serialisierungs-Helfer | `a56a5b4632334428a01538d3d67d8705` |
+| `www/flipdot-card.js` | `custom:flipdot-card` (lesbare Version, wird minifiziert deployed) | `ad84ac1fcc834a53b30bee2f67afd84b` |
+
+**Features (v4):**
+- Statusleiste: online/offline, zuletzt aktualisiert, Firmware-Version
+- Pixel-Editor mit Drag-Painting (Maus durchziehen)
+- WYSIWYG-Elemente wie [hass-eink-dashboard](https://github.com/cryptomilk/hass-eink-dashboard):
+  Text (nativ oder Template), Uhr (`%H:%M`-Formatfeld), Bitmap (Smiley/Weihnachtsbaum/Herz/Pac-Man),
+  je mit X/Y-Position, Scale 1x/2x und Invert-Option – live in die Pixel-Vorschau gerendert
+- Layouts speichern/laden/löschen (localStorage `flipdot-layouts`), Auto-Send
+- LED-Steuerung als eingebettete native `hui-tile-card` (Effect, Brightness, Color-Favorites)
+- Displaygröße wird aus der `Display Info`-Entity gelesen – eine Quelle der Wahrheit,
+  Anpassung nur im `substitutions`-Block der Device-YAML nötig
+
+**Bekannte Grenzen:** max. 5 Zeichen/Zeile bei Scale 1x auf 28 px; Uhr bei 2x clippt;
+Auto-Send für Uhr/Vorlagen aktualisiert nur bei offenem Dashboard; Dot (0,15) hängt hardwareseitig.
