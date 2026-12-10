@@ -14,47 +14,16 @@ class FlipdotCard extends HTMLElement {
     };
   }
 
-  // 5x7 Pixelfont: 7 Zeilen je 5 Bit (MSB = Spalte links)
-  static get FONT() {
-    return {
-"0":[14,17,19,21,25,17,14],"1":[4,12,4,4,4,4,14],"2":[14,17,1,2,4,8,31],
-"3":[31,2,4,2,1,17,14],"4":[2,6,10,18,31,2,2],"5":[31,16,30,1,1,17,14],
-"6":[6,8,16,30,17,17,14],"7":[31,1,2,4,8,8,8],"8":[14,17,17,14,17,17,14],
-"9":[14,17,17,15,1,2,12],"A":[14,17,17,31,17,17,17],"B":[30,17,17,30,17,17,30],
-"C":[14,17,16,16,16,17,14],"D":[28,18,17,17,17,18,28],"E":[31,16,16,30,16,16,31],
-"F":[31,16,16,30,16,16,16],"G":[14,17,16,23,17,17,15],"H":[17,17,17,31,17,17,17],
-"I":[14,4,4,4,4,4,14],"J":[7,2,1,1,17,17,14],"K":[17,18,20,24,20,18,17],
-"L":[16,16,16,16,16,16,31],"M":[17,27,21,21,17,17,17],"N":[17,25,21,19,17,17,17],
-"O":[14,17,17,17,17,17,14],"P":[30,17,17,30,16,16,16],"Q":[14,17,17,17,21,18,13],
-"R":[30,17,17,30,20,18,17],"S":[15,16,16,14,1,1,30],"T":[31,4,4,4,4,4,4],
-"U":[17,17,17,17,17,17,14],"V":[17,17,17,17,17,10,4],"W":[17,17,17,21,21,27,17],
-"X":[17,17,10,4,10,17,17],"Y":[17,17,10,4,4,4,4],"Z":[31,1,2,4,8,16,31],
-"a":[0,0,14,1,15,17,15],"b":[16,16,30,17,17,17,30],"c":[0,0,15,16,16,16,15],
-"d":[1,1,15,17,17,17,15],"e":[0,0,14,17,31,16,14],"f":[6,8,30,8,8,8,8],
-"g":[0,15,17,17,15,1,30],"h":[16,16,30,17,17,17,17],"i":[4,0,4,4,4,4,4],
-"j":[1,0,1,1,1,17,14],"k":[16,16,18,20,24,20,18],"l":[14,4,4,4,4,4,14],
-"m":[0,0,26,21,21,21,21],"n":[0,0,30,17,17,17,17],"o":[0,0,14,17,17,17,14],
-"p":[0,30,17,17,30,16,16],"q":[0,15,17,17,15,1,1],"r":[0,0,22,25,16,16,16],
-"s":[0,0,15,16,14,1,30],"t":[4,4,30,4,4,4,2],"u":[0,0,17,17,17,17,15],
-"v":[0,0,17,17,17,10,4],"w":[0,0,17,21,21,21,10],"x":[0,0,17,10,4,10,17],
-"y":[0,17,17,17,15,1,30],"z":[0,0,31,2,4,8,31]," ":[0,0,0,0,0,0,0],
-".":[0,0,0,0,0,12,12],",":[0,0,0,0,12,4,8],":":[0,12,12,0,12,12,0],
-"-":[0,0,0,31,0,0,0],"+":[0,4,4,31,4,4,0],"_":[0,0,0,0,0,0,31],
-"/":[0,1,2,4,8,16,0],"%":[25,26,2,4,8,11,19],"!":[4,4,4,4,4,0,4],
-"?":[14,17,1,2,4,0,4],"*":[0,21,14,4,14,21,0],'"':[10,10,0,0,0,0,0],
-"'":[4,4,0,0,0,0,0],"(":[2,4,8,8,8,4,2],")":[8,4,2,2,2,4,8],
-"[":[14,8,8,8,8,8,14],"]":[14,2,2,2,2,2,14],"<":[2,4,8,16,8,4,2],
-">":[8,4,2,1,2,4,8],"=":[0,0,31,0,31,0,0],"|":[4,4,4,4,4,4,4],
-"~":[0,8,21,2,0,0,0]};
-  }
-
   setConfig(config) {
     this._cfg = Object.assign(FlipdotCard.getStubConfig(), config);
     this._cols = this._cfg.cols || 28;
     this._rows = this._cfg.rows || 16;
-    this._paint = [];
-    this._elements = [];
-    try { this._elements = JSON.parse(localStorage.getItem("flipdot-elements") || "[]"); } catch (e) {}
+    this._elements = this._loadLS("flipdot-elements", []);
+    this._elements.forEach((el) => {
+      if (!el.t) el.t = el.tpl ? "tpl" : "text"; // Migration alte Elemente
+      if (!el.s) el.s = 1;
+      delete el.tpl;
+    });
     this._autoSend = localStorage.getItem("flipdot-autosend") === "1";
     this._subs = [];
     if (this._content && this._hass) this._render();
@@ -66,8 +35,17 @@ class FlipdotCard extends HTMLElement {
     this._build();
   }
 
-  disconnectedCallback() { this._clearSubs(); }
+  disconnectedCallback() {
+    this._clearSubs();
+    if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
+  }
 
+  _loadLS(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
+  }
+  _saveLS(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }
   _clearSubs() {
     (this._subs || []).forEach((u) => u());
     this._subs = [];
@@ -95,52 +73,57 @@ class FlipdotCard extends HTMLElement {
   }
 
   _render() {
+    const L = window.FLIPDOT_LIB;
     const c = this._content;
     c.innerHTML = "";
     const css = document.createElement("style");
-    css.textContent = `
-      .fd-wrap { display:flex; flex-direction:column; gap:10px; }
-      .fd-sec { background:var(--card-background-color,rgba(125,125,125,.12));
-        border-radius:16px; padding:14px; }
-      .fd-sec h3 { margin:0 0 10px 0; font-size:11px; font-weight:700;
-        text-transform:uppercase; letter-spacing:1.2px;
-        color:var(--secondary-text-color,#9ba3af); }
-      .fd-status { display:flex; align-items:center; gap:8px; flex-wrap:wrap;
-        font-size:12.5px; color:var(--secondary-text-color,#9ba3af); }
-      .fd-dot { width:9px; height:9px; border-radius:50%; background:#3fbf5f;
-        box-shadow:0 0 6px rgba(63,191,95,.8); }
-      .fd-dot.off { background:#bf3f3f; box-shadow:0 0 6px rgba(191,63,63,.8); }
-      .fd-gridbox { overflow-x:auto; }
-      .fd-grid { display:grid; gap:2px; padding:10px; border-radius:12px;
-        grid-template-columns:repeat(var(--fd-cols,28),auto);
-        background:#0c0c0c; width:max-content; max-width:100%;
-        box-shadow:inset 0 1px 4px rgba(0,0,0,.6); }
-      .fd-cell { width:13px; height:13px; border-radius:50%;
-        background:rgba(255,230,0,.13); cursor:pointer; touch-action:none;
-        transition:background .08s; }
-      .fd-cell.on { background:#ffe600; box-shadow:0 0 7px rgba(255,230,0,.75); }
-      .fd-flex { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
-      .fd-btn { padding:8px 14px; border-radius:999px; border:none; cursor:pointer;
-        font-size:13px; font-weight:600; font-family:inherit; color:#1a1a1a;
-        background:#ffe600; transition:filter .15s, transform .05s; }
-      .fd-btn:hover { filter:brightness(1.12); }
-      .fd-btn:active { transform:scale(.97); }
-      .fd-btn.sec { background:rgba(255,230,0,.16); color:var(--primary-text-color,#fff); }
-      .fd-btn.sec:hover { background:rgba(255,230,0,.3); }
-      .fd-btn.act { background:rgba(255,230,0,.45); color:#1a1a1a; }
-      .fd-input, .fd-tpl, .fd-select {
-        background:rgba(125,125,125,.16); border:1px solid rgba(125,125,125,.3);
-        border-radius:10px; color:var(--primary-text-color,#fff); padding:8px 10px;
-        font-size:13px; font-family:inherit; outline:none; flex:1; min-width:0; }
-      .fd-tpl { width:100%; font-family:monospace; resize:vertical; }
-      .fd-input:focus, .fd-tpl:focus, .fd-select:focus { border-color:#ffe600; }
-      .fd-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-      .fd-lbl { color:var(--secondary-text-color,#9ba3af); font-size:12.5px; }
-      .fd-elem { border:1px solid rgba(125,125,125,.25); border-radius:12px;
-        padding:10px; margin-top:10px; display:flex; flex-direction:column; gap:6px; }
-      .fd-num { width:52px; flex:0 0 auto; }
-      .fd-x { font-size:11px; color:var(--secondary-text-color,#9ba3af); margin-top:2px; }
-    `;
+    css.textContent = `.fd-wrap, .fd-wrap * { box-sizing:border-box; }
+.fd-wrap { display:flex; flex-direction:column; gap:10px; }
+.fd-sec { background:var(--card-background-color,rgba(125,125,125,.12));
+border-radius:16px; padding:14px; }
+.fd-sec h3 { margin:0 0 10px 0; font-size:11px; font-weight:700;
+text-transform:uppercase; letter-spacing:1.2px;
+color:var(--secondary-text-color,#9ba3af); }
+.fd-status { display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+font-size:12.5px; color:var(--secondary-text-color,#9ba3af); }
+.fd-dot { width:9px; height:9px; border-radius:50%; background:#3fbf5f;
+box-shadow:0 0 6px rgba(63,191,95,.8); }
+.fd-dot.off { background:#bf3f3f; box-shadow:0 0 6px rgba(191,63,63,.8); }
+.fd-gridbox { overflow-x:auto; }
+.fd-grid { display:grid; gap:2px; padding:10px; border-radius:12px;
+grid-template-columns:repeat(var(--fd-cols,28),auto);
+background:#0c0c0c; width:max-content; max-width:100%;
+box-shadow:inset 0 1px 4px rgba(0,0,0,.6); }
+.fd-cell { width:13px; height:13px; border-radius:50%;
+background:rgba(255,230,0,.13); cursor:pointer; touch-action:none;
+transition:background .08s; }
+.fd-cell.on { background:#ffe600; box-shadow:0 0 7px rgba(255,230,0,.75); }
+.fd-flex { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+.fd-btn { height:32px; padding:0 13px; border-radius:999px; border:none;
+cursor:pointer; font-size:12.5px; font-weight:600; font-family:inherit;
+color:#1a1a1a; background:#ffe600; transition:filter .15s, transform .05s; }
+.fd-btn:hover { filter:brightness(1.12); }
+.fd-btn:active { transform:scale(.97); }
+.fd-btn.sec { background:rgba(255,230,0,.16); color:var(--primary-text-color,#fff); }
+.fd-btn.sec:hover { background:rgba(255,230,0,.3); }
+.fd-btn.act { background:rgba(255,230,0,.45); color:#1a1a1a; }
+.fd-in, .fd-tpl, .fd-sl { height:32px; padding:0 9px; font-size:12.5px;
+background:rgba(125,125,125,.16); border:1px solid rgba(125,125,125,.3);
+border-radius:8px; color:var(--primary-text-color,#fff);
+font-family:inherit; outline:none; flex:1; min-width:0; }
+.fd-tpl { height:auto; min-height:32px; padding:6px 9px; width:100%;
+font-family:monospace; resize:none; }
+.fd-in:focus, .fd-tpl:focus, .fd-sl:focus { border-color:#ffe600; }
+.fd-num { width:46px; flex:0 0 auto; text-align:center; }
+.fd-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.fd-lbl { color:var(--secondary-text-color,#9ba3af); font-size:12px; }
+.fd-elem { border:1px solid rgba(125,125,125,.25); border-radius:12px;
+padding:8px; margin-top:8px; display:flex; flex-direction:column; gap:5px; }
+.fd-elem .fd-row { gap:5px; }
+.fd-x { font-size:11px; color:var(--secondary-text-color,#9ba3af); }
+.fd-chk { display:flex; align-items:center; gap:4px; font-size:12px;
+color:var(--secondary-text-color,#9ba3af); }
+.fd-chk input { accent-color:#ffe600; }`;
     c.appendChild(css);
     const wrap = document.createElement("div");
     wrap.className = "fd-wrap";
@@ -163,7 +146,14 @@ class FlipdotCard extends HTMLElement {
       return b;
     };
 
-    // ---------- Statusleiste ----------
+    if (!L) {
+      const err = document.createElement("div");
+      err.className = "fd-x";
+      err.textContent = "Flipdot-Bibliothek (flipdot-lib.js) nicht geladen.";
+      wrap.appendChild(err);
+      return;
+    }
+
     const secStatus = mkSection("Display");
     const statusRow = document.createElement("div");
     statusRow.className = "fd-status";
@@ -173,16 +163,11 @@ class FlipdotCard extends HTMLElement {
     stOnline.textContent = "Online";
     const stUpd = document.createElement("span");
     const stVer = document.createElement("span");
-    statusRow.appendChild(dot);
-    statusRow.appendChild(stOnline);
-    statusRow.appendChild(document.createTextNode("·"));
-    statusRow.appendChild(stUpd);
-    statusRow.appendChild(document.createTextNode("·"));
-    statusRow.appendChild(stVer);
+    [dot, stOnline, document.createTextNode("·"), stUpd, document.createTextNode("·"), stVer]
+      .forEach((n) => statusRow.appendChild(n));
     secStatus.appendChild(statusRow);
     this._elsStatus = { dot, stOnline, stUpd, stVer };
 
-    // ---------- Pixel-Editor ----------
     const secEditor = mkSection("Pixel-Editor");
     const gridbox = document.createElement("div");
     gridbox.className = "fd-gridbox";
@@ -204,8 +189,6 @@ class FlipdotCard extends HTMLElement {
     }
     gridbox.appendChild(grid);
     secEditor.appendChild(gridbox);
-
-    // Zeichnen: Drag via pointermove + elementFromPoint (kein Capture)
     const cellFrom = (ev) => {
       const el = document.elementFromPoint(ev.clientX, ev.clientY);
       return el && el.classList && el.classList.contains("fd-cell") ? el : null;
@@ -213,7 +196,7 @@ class FlipdotCard extends HTMLElement {
     grid.addEventListener("pointerdown", (ev) => {
       const cell = cellFrom(ev);
       if (!cell) return;
-      this._painting = !this._isPaintOn(cell);
+      this._painting = cell.dataset.p !== "1";
       this._applyPaint(cell);
       ev.preventDefault();
     });
@@ -225,72 +208,120 @@ class FlipdotCard extends HTMLElement {
     const stop = () => { this._painting = undefined; };
     grid.addEventListener("pointerup", stop);
     grid.addEventListener("pointerleave", stop);
-
     const btnRow = document.createElement("div");
     btnRow.className = "fd-flex";
     secEditor.appendChild(btnRow);
     mkBtn(btnRow, "An Display senden", () => this._sendBitmap(), "");
     mkBtn(btnRow, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
     mkBtn(btnRow, "Leeren", () => this._forEachPaint((x, y) => this._paint[y][x] = false));
-    mkBtn(btnRow, "Smiley", () => this._presetSmiley());
+    mkBtn(btnRow, "Smiley", () => {
+      this._forEachPaint((x, y) => this._paint[y][x] = false);
+      L.drawBmp(this._paint, this._cols, this._rows, "Smiley",
+        Math.floor((this._cols - 16) / 2), 0, 1, false);
+      this._redrawGrid();
+    });
     mkBtn(btnRow, "Clear (Display)", () =>
       this.hass.callService("esphome", this._cfg.clear_service, {}));
 
-    // ---------- Elemente ----------
-    const secElem = mkSection("Elemente (Text/Vorlagen auf dem Display)");
-    const elemBtnRow = document.createElement("div");
-    elemBtnRow.className = "fd-flex";
-    secElem.appendChild(elemBtnRow);
-    mkBtn(elemBtnRow, "+ Text", () => {
-      this._elements.push({ x: 0, y: 0, tpl: false, text: "Text" });
+    const secElem = mkSection("Elemente");
+    const addRow = document.createElement("div");
+    addRow.className = "fd-row";
+    secElem.appendChild(addRow);
+    const add = (t, def) => {
+      this._elements.push(Object.assign({ t, x: 0, y: 0, s: 1, inv: false }, def));
       this._saveElements();
       this._render();
-    });
-    mkBtn(elemBtnRow, "+ Vorlage", () => {
-      this._elements.push({
-        x: 0, y: 4, tpl: true,
-        text: "{{ now().strftime('%H:%M') }}",
-      });
-      this._saveElements();
-      this._render();
-    });
-    const autoBtn = mkBtn(elemBtnRow, this._autoSend ? "Auto-Send AN" : "Auto-Send AUS", () => {
+    };
+    mkBtn(addRow, "+ Text", () => add("text", { text: "Text" }));
+    mkBtn(addRow, "+ Vorlage", () => add("tpl", { text: "{{ now().strftime('%H:%M') }}", y: 4 }));
+    mkBtn(addRow, "+ Uhr", () => add("clock", { fmt: "%H:%M", y: 4 }));
+    mkBtn(addRow, "+ Grafik", () => add("bmp", { bmp: Object.keys(L.BITMAPS)[0] }));
+    const autoBtn = mkBtn(addRow, this._autoSend ? "Auto-Send AN" : "Auto-Send AUS", () => {
       this._autoSend = !this._autoSend;
       localStorage.setItem("flipdot-autosend", this._autoSend ? "1" : "0");
       autoBtn.textContent = this._autoSend ? "Auto-Send AN" : "Auto-Send AUS";
       autoBtn.classList.toggle("act", this._autoSend);
     });
     autoBtn.classList.toggle("act", this._autoSend);
+
+    const layRow = document.createElement("div");
+    layRow.className = "fd-row";
+    layRow.style.marginTop = "6px";
+    secElem.appendChild(layRow);
+    const laySel = document.createElement("select");
+    laySel.className = "fd-sl";
+    const layName = document.createElement("input");
+    layName.className = "fd-in fd-num";
+    layName.style.width = "110px";
+    layName.placeholder = "Name";
+    layRow.appendChild(laySel);
+    layRow.appendChild(layName);
+    const refreshLayouts = () => {
+      const names = Object.keys(this._loadLS("flipdot-layouts", {}));
+      laySel.innerHTML = "";
+      names.forEach((n) => {
+        const o = document.createElement("option");
+        o.value = n; o.textContent = n;
+        laySel.appendChild(o);
+      });
+      if (!names.length) {
+        const o = document.createElement("option");
+        o.textContent = "(kein Layout gespeichert)";
+        laySel.appendChild(o);
+      }
+    };
+    refreshLayouts();
+    mkBtn(layRow, "Speichern", () => {
+      const name = layName.value.trim() || laySel.value || ("Layout " + Date.now());
+      const layouts = this._loadLS("flipdot-layouts", {});
+      layouts[name] = {
+        els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, text: e.text, fmt: e.fmt, bmp: e.bmp })),
+        paint: L.hexRows(this._paint, this._cols, this._rows),
+      };
+      this._saveLS("flipdot-layouts", layouts);
+      layName.value = name;
+      refreshLayouts();
+    });
+    mkBtn(layRow, "Laden", () => {
+      const layouts = this._loadLS("flipdot-layouts", {});
+      const lay = layouts[laySel.value];
+      if (!lay) return;
+      this._elements = JSON.parse(JSON.stringify(lay.els));
+      this._paint = L.parseHex(lay.paint, this._cols, this._rows);
+      this._saveElements();
+      this._render();
+    });
+    mkBtn(layRow, "Löschen", () => {
+      const layouts = this._loadLS("flipdot-layouts", {});
+      delete layouts[laySel.value];
+      this._saveLS("flipdot-layouts", layouts);
+      refreshLayouts();
+    });
     const elemList = document.createElement("div");
     secElem.appendChild(elemList);
-    this._elements.forEach((el, i) => elemList.appendChild(this._elemRow(el, i, elemList)));
+    this._elements.forEach((el, i) => elemList.appendChild(this._elemRow(el, i)));
 
-    // ---------- Text (nativ) ----------
     const secText = mkSection("Text (native Display-Font)");
+    const tr = document.createElement("div");
+    tr.className = "fd-row";
+    secText.appendChild(tr);
     const txtInput = document.createElement("input");
     txtInput.type = "text";
-    txtInput.className = "fd-input";
+    txtInput.className = "fd-in";
     txtInput.placeholder = "Text fürs Display";
     const st0 = this.hass.states[this._cfg.text_entity];
     if (st0 && st0.state && st0.state !== "unknown") txtInput.value = st0.state;
-    const sendText = mkBtn(secText, "Senden", () => {
+    tr.appendChild(txtInput);
+    mkBtn(tr, "Senden", () => {
       this.hass.callService("text", "set_value", {
-        entity_id: this._cfg.text_entity,
-        value: txtInput.value,
+        entity_id: this._cfg.text_entity, value: txtInput.value,
       });
     }, "sec");
-    const tr = document.createElement("div");
-    tr.className = "fd-row";
-    tr.appendChild(txtInput);
-    tr.appendChild(sendText);
-    secText.appendChild(tr);
 
-    // ---------- Einstellungen ----------
     const secCfg = mkSection("Einstellungen");
     const mkRow = (label) => {
       const r = document.createElement("div");
       r.className = "fd-flex";
-      r.style.marginTop = "6px";
       const l = document.createElement("span");
       l.className = "fd-lbl";
       l.textContent = label;
@@ -300,12 +331,11 @@ class FlipdotCard extends HTMLElement {
       return r;
     };
     const fontSel = document.createElement("select");
-    fontSel.className = "fd-select";
+    fontSel.className = "fd-sl";
     const fontState = this.hass.states[this._cfg.font_entity];
     (fontState ? fontState.attributes.options : ["7px"]).forEach((o) => {
       const opt = document.createElement("option");
-      opt.value = o;
-      opt.textContent = o;
+      opt.value = o; opt.textContent = o;
       if (fontState && fontState.state === o) opt.selected = true;
       fontSel.appendChild(opt);
     });
@@ -318,7 +348,7 @@ class FlipdotCard extends HTMLElement {
     const intState = this.hass.states[this._cfg.interval_entity];
     const intInput = document.createElement("input");
     intInput.type = "number";
-    intInput.className = "fd-input fd-num";
+    intInput.className = "fd-in fd-num";
     intInput.min = 1; intInput.max = 60;
     intInput.value = intState ? intState.state : 5;
     intInput.addEventListener("change", () => {
@@ -335,7 +365,6 @@ class FlipdotCard extends HTMLElement {
       blBtn.classList.toggle("act", !!(st && st.state === "on"));
     };
 
-    // ---------- LED (native Tile-Karte) ----------
     const secLed = mkSection("LED");
     if (customElements.get("hui-tile-card")) {
       const tile = document.createElement("hui-tile-card");
@@ -358,10 +387,10 @@ class FlipdotCard extends HTMLElement {
       this._ledTile = tile;
     } else {
       this._ledTile = null;
-      const ledRow = document.createElement("div");
-      ledRow.className = "fd-flex";
-      secLed.appendChild(ledRow);
-      mkBtn(ledRow, "LED – tippen für Steuerung", () => {
+      const lr = document.createElement("div");
+      lr.className = "fd-flex";
+      secLed.appendChild(lr);
+      mkBtn(lr, "LED – tippen für Steuerung", () => {
         const ev = new Event("hass-more-info", { bubbles: true, composed: true });
         ev.detail = { entityId: this._cfg.light_entity };
         this.dispatchEvent(ev);
@@ -369,130 +398,205 @@ class FlipdotCard extends HTMLElement {
     }
 
     this._subscribeTemplates();
+    this._startClock();
     this._redrawGrid();
     this._syncDynamic();
   }
 
-  _elemRow(el, idx, list) {
+  _elemRow(el, idx) {
+    const L = window.FLIPDOT_LIB;
     const box = document.createElement("div");
     box.className = "fd-elem";
     const row1 = document.createElement("div");
     row1.className = "fd-row";
     const tag = document.createElement("span");
     tag.className = "fd-lbl";
-    tag.textContent = el.tpl ? "Vorlage" : "Text";
-    tag.style.flex = "0 0 auto";
+    tag.textContent = { text: "Text", tpl: "Vorlage", clock: "Uhr", bmp: "Grafik" }[el.t] || el.t;
     row1.appendChild(tag);
-    const xIn = this._num(el.x, (v) => { el.x = v; this._saveElements(); this._redrawGrid(); });
-    const yIn = this._num(el.y, (v) => { el.y = v; this._saveElements(); this._redrawGrid(); });
-    const lx = document.createElement("span");
-    lx.className = "fd-lbl"; lx.textContent = "X:";
-    const ly = document.createElement("span");
-    ly.className = "fd-lbl"; ly.textContent = "Y:";
-    row1.appendChild(lx); row1.appendChild(xIn);
-    row1.appendChild(ly); row1.appendChild(yIn);
+    const mkLbl = (t) => {
+      const l = document.createElement("span");
+      l.className = "fd-lbl"; l.textContent = t;
+      row1.appendChild(l);
+    };
+    mkLbl("X:");
+    row1.appendChild(this._num(el.x, (v) => { el.x = v; this._saveElements(); this._redrawGrid(); }));
+    mkLbl("Y:");
+    row1.appendChild(this._num(el.y, (v) => { el.y = v; this._saveElements(); this._redrawGrid(); }));
+    mkLbl("Größe:");
+    const scaleSel = document.createElement("select");
+    scaleSel.className = "fd-sl";
+    scaleSel.style.flex = "0 0 62px";
+    ["1x", "2x"].forEach((o, i) => {
+      const opt = document.createElement("option");
+      opt.value = i + 1; opt.textContent = o;
+      if ((el.s || 1) === i + 1) opt.selected = true;
+      scaleSel.appendChild(opt);
+    });
+    scaleSel.addEventListener("change", () => {
+      el.s = Number(scaleSel.value);
+      this._saveElements();
+      this._redrawGrid();
+    });
+    row1.appendChild(scaleSel);
+    const chk = document.createElement("label");
+    chk.className = "fd-chk";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !!el.inv;
+    cb.addEventListener("change", () => {
+      el.inv = cb.checked;
+      this._saveElements();
+      this._redrawGrid();
+    });
+    chk.appendChild(cb);
+    chk.appendChild(document.createTextNode("Inv"));
+    row1.appendChild(chk);
     const del = document.createElement("button");
     del.className = "fd-btn sec";
     del.style.marginLeft = "auto";
-    del.textContent = "Löschen";
+    del.textContent = "✕";
+    del.title = "Element löschen";
     del.addEventListener("click", () => {
       this._elements.splice(idx, 1);
       this._saveElements();
       this._clearSubs();
+      if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
       this._render();
     });
     row1.appendChild(del);
     box.appendChild(row1);
-    const tpl = document.createElement("textarea");
-    tpl.className = "fd-tpl";
-    tpl.rows = 1;
-    tpl.value = el.text;
-    tpl.addEventListener("input", () => {
-      el.text = tpl.value;
-      this._saveElements();
-      if (!el.tpl) this._redrawGrid();
-    });
-    box.appendChild(tpl);
+
+    if (el.t === "text" || el.t === "tpl") {
+      const f = document.createElement(el.t === "tpl" ? "textarea" : "input");
+      f.className = "fd-tpl";
+      f.value = el.text || "";
+      f.addEventListener("input", () => {
+        el.text = f.value;
+        this._saveElements();
+        if (el.t === "text") this._redrawGrid();
+      });
+      box.appendChild(f);
+    } else if (el.t === "clock") {
+      const cr = document.createElement("div");
+      cr.className = "fd-row";
+      const fmtIn = document.createElement("input");
+      fmtIn.className = "fd-in";
+      fmtIn.style.flex = "0 0 130px";
+      fmtIn.value = el.fmt || "%H:%M";
+      fmtIn.title = "%H Stunden %M Minuten %S Sekunden %d Tag %m Monat";
+      fmtIn.addEventListener("input", () => {
+        el.fmt = fmtIn.value;
+        this._saveElements();
+        this._redrawGrid();
+      });
+      cr.appendChild(fmtIn);
+      const hint = document.createElement("span");
+      hint.className = "fd-x";
+      hint.textContent = "%H %M %S %d %m";
+      cr.appendChild(hint);
+      box.appendChild(cr);
+    } else if (el.t === "bmp") {
+      const bs = document.createElement("select");
+      bs.className = "fd-sl";
+      Object.keys(L.BITMAPS).forEach((n) => {
+        const o = document.createElement("option");
+        o.value = n; o.textContent = n;
+        if (el.bmp === n) o.selected = true;
+        bs.appendChild(o);
+      });
+      bs.addEventListener("change", () => {
+        el.bmp = bs.value;
+        this._saveElements();
+        this._redrawGrid();
+      });
+      box.appendChild(bs);
+    }
+
     const prev = document.createElement("div");
     prev.className = "fd-x";
-    prev.textContent = "→ " + (el.result !== undefined ? el.result : "(…)");
+    this._updatePreviewText(el, prev);
     box.appendChild(prev);
     el._prevEl = prev;
-    if (el.tpl && !el.result) el.result = el.text;
-    list.appendChild(box);
+    if (el.t === "tpl" && el.result === undefined) el.result = el.text;
     return box;
+  }
+
+  _updatePreviewText(el, prev) {
+    if (el.t === "text") prev.textContent = "→ " + (el.text || "");
+    else if (el.t === "tpl") prev.textContent = "→ " + (el.result !== undefined ? el.result : "(…)");
+    else if (el.t === "clock") prev.textContent = "→ " + window.FLIPDOT_LIB.formatClock(el.fmt);
+    else if (el.t === "bmp") {
+      const s = window.FLIPDOT_LIB.bmpSize(el.bmp, el.s || 1);
+      prev.textContent = "→ " + el.bmp + (s ? " (" + s.w + "×" + s.h + ")" : "");
+    }
   }
 
   _num(val, cb) {
     const n = document.createElement("input");
     n.type = "number";
-    n.className = "fd-input fd-num";
+    n.className = "fd-in fd-num";
     n.value = val;
     n.addEventListener("change", () => cb(Number(n.value) || 0));
     return n;
   }
 
-  _saveElements() {
-    try { localStorage.setItem("flipdot-elements", JSON.stringify(this._elements)); } catch (e) {}
-  }
+  _saveElements() { this._saveLS("flipdot-elements", this._elements); }
 
   _subscribeTemplates() {
     this._clearSubs();
     this._elements.forEach((el, i) => {
-      if (!el.tpl) return;
+      if (el.t !== "tpl") return;
       this._subs.push(this.hass.connection.subscribeMessage((msg) => {
         this._elements[i].result = msg.result;
         if (this._elements[i]._prevEl)
-          this._elements[i]._prevEl.textContent = "→ " + (msg.result || "(leer)");
+          this._updatePreviewText(this._elements[i], this._elements[i]._prevEl);
         this._redrawGrid();
         if (this._autoSend) this._sendBitmap();
       }, { type: "render_template", template: el.text }));
     });
   }
 
-  // Elemente + manuelle Pixel in das Raster komponieren (WYSIWYG)
+  _startClock() {
+    if (this._clockTimer) clearInterval(this._clockTimer);
+    const hasClock = this._elements.some((e) => e.t === "clock");
+    if (!hasClock) return;
+    const tick = () => {
+      this._elements.forEach((e) => {
+        if (e.t === "clock" && e._prevEl) this._updatePreviewText(e, e._prevEl);
+      });
+      this._redrawGrid();
+      if (this._autoSend) this._sendBitmap();
+    };
+    tick();
+    this._clockTimer = setInterval(tick, 15000);
+  }
+
   _redrawGrid() {
+    const L = window.FLIPDOT_LIB;
+    if (!L) return;
     this._elemOn = [];
     for (let y = 0; y < this._rows; y++) this._elemOn.push(new Array(this._cols).fill(false));
     this._elements.forEach((el) => {
-      const text = el.tpl ? (el.result !== undefined ? el.result : "") : el.text;
-      this._drawText(text || "", el.x, el.y);
+      if (el.t === "text") L.drawText(this._elemOn, this._cols, this._rows, el.text, el.x, el.y, el.s || 1, el.inv);
+      else if (el.t === "tpl") L.drawText(this._elemOn, this._cols, this._rows,
+        el.result !== undefined ? el.result : "", el.x, el.y, el.s || 1, el.inv);
+      else if (el.t === "clock") L.drawText(this._elemOn, this._cols, this._rows,
+        L.formatClock(el.fmt), el.x, el.y, el.s || 1, el.inv);
+      else if (el.t === "bmp") L.drawBmp(this._elemOn, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
     });
     for (let y = 0; y < this._rows; y++)
       for (let x = 0; x < this._cols; x++) {
         const cell = this._cells[y * this._cols + x];
-        const on = this._paint[y][x] || this._elemOn[y][x];
-        cell.classList.toggle("on", on);
+        cell.classList.toggle("on", !!(this._paint[y][x] || this._elemOn[y][x]));
         cell.dataset.p = this._paint[y][x] ? "1" : "0";
       }
   }
-
-  _drawText(text, ox, oy) {
-    const F = FlipdotCard.FONT;
-    let cx = ox;
-    for (const ch of String(text)) {
-      const g = F[ch];
-      if (!g) { cx += 6; continue; }
-      const narrow = ".,:'".indexOf(ch) >= 0;
-      for (let r = 0; r < 7; r++)
-        for (let b = 0; b < 5; b++)
-          if ((g[r] >> (4 - b)) & 1) {
-            const x = cx + b, y = oy + r;
-            if (x >= 0 && x < this._cols && y >= 0 && y < this._rows)
-              this._elemOn[y][x] = true;
-          }
-      cx += narrow ? 3 : 6;
-      if (cx >= this._cols) break;
-    }
-  }
-
-  _isPaintOn(cell) { return cell.dataset.p === "1"; }
 
   _applyPaint(cell) {
     const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
     this._paint[y][x] = this._painting;
     cell.dataset.p = this._painting ? "1" : "0";
-    cell.classList.toggle("on", this._painting || this._elemOn[y][x]);
+    cell.classList.toggle("on", !!(this._painting || this._elemOn[y][x]));
   }
 
   _forEachPaint(fn) {
@@ -501,38 +605,18 @@ class FlipdotCard extends HTMLElement {
     this._redrawGrid();
   }
 
-  _presetSmiley() {
-    // 16x16 Smiley als Zeilen (Bit 15 = Spalte 0)
-    const sm = [
-      0x0000, 0x0ff0, 0x0ffc, 0x7ffe, 0x7ffe, 0x7ffe, 0xffff,
-      0xcff3, 0xcff3, 0xffff, 0xf7ef, 0xeff7, 0xc003, 0x6006,
-      0x0ff0, 0x0000,
-    ];
-    const off = Math.floor((this._cols - 16) / 2);
-    for (let y = 0; y < this._rows; y++)
-      for (let x = 0; x < this._cols; x++) {
-        let on = false;
-        if (y < 16 && x >= off && x < off + 16)
-          on = !!(sm[y] & (0x8000 >> (x - off)));
-        this._paint[y][x] = on;
-      }
-    this._redrawGrid();
-  }
-
-  _rowsHex() {
-    const out = [];
-    for (let y = 0; y < this._rows; y++) {
-      let v = 0;
-      for (let x = 0; x < this._cols; x++)
-        if (this._paint[y][x] || this._elemOn[y][x]) v |= 1 << (31 - x);
-      v = v >>> 0;
-      out.push(v.toString(16).padStart(8, "0"));
-    }
-    return out;
-  }
-
   _sendBitmap() {
-    this.hass.callService("esphome", this._cfg.draw_service, { rows: this._rowsHex() });
+    const L = window.FLIPDOT_LIB;
+    const grid = [];
+    for (let y = 0; y < this._rows; y++) {
+      const row = new Array(this._cols);
+      for (let x = 0; x < this._cols; x++)
+        row[x] = !!(this._paint[y][x] || (this._elemOn && this._elemOn[y][x]));
+      grid.push(row);
+    }
+    this.hass.callService("esphome", this._cfg.draw_service, {
+      rows: L.hexRows(grid, this._cols, this._rows),
+    });
   }
 
   _syncDynamic() {
@@ -575,5 +659,5 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "flipdot-card",
   name: "Flipdot Card",
-  description: "Pixel-Editor mit WYSIWYG-Elementen, Text/Templates, LED fürs Flipdot",
+  description: "Pixel-Editor mit WYSIWYG-Elementen (Text/Vorlage/Uhr/Grafik), Layouts, LED-Tile",
 });
