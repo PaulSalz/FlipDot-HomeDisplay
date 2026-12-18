@@ -56,16 +56,97 @@
     return { minC, inkW: maxC - minC + 1 };
   }
 
-  // Box-Filter-Sampling: Zielzelle (tx,ty) mittelt ueberlagerte Quellpixel
-  // des 5x7-Glyphen. Korrekt auch beim Verkleinern (5px, 6px hoehe).
-  function sampleGlyph(g, minC, inkW, gw, h, tx, ty) {
-    const y0 = ty * 7 / h, y1 = (ty + 1) * 7 / h;
-    const x0 = minC + tx * inkW / gw, x1 = minC + (tx + 1) * inkW / gw;
+  // ---- Kleinschrift: handgezeichnete 3px-Glyphen fuer Hoehe 5 und 6 ----
+  // Bit (2-c) = Spalte c. Der Box-Filter verwischt beim Verkleinern
+  // (7 -> 5/6 Zeilen verschmelzen Baelnde, z.B. wird aus "5" ein
+  // unleserliches Gebilde), deshalb ersetzen diese Tabellen den Filter.
+  // Kleinbuchstaben fehlen hier: ihre Koerper liegen im 5x7-Font erst ab
+  // Zeile 2, so dass der Ausschnitt-Boxfilter (unten) genuegt.
+  const SMALL5 = { "0":[7,5,5,5,7],"1":[1,3,1,1,1],"2":[7,1,6,4,7],"3":[7,1,6,1,7],
+    "4":[5,5,7,1,1],"5":[7,4,7,1,7],"6":[7,4,7,5,7],"7":[7,1,2,2,2],"8":[7,5,7,5,7],
+    "9":[7,5,7,1,7],"A":[7,5,7,5,5],"B":[6,5,6,5,6],"C":[7,4,4,4,7],"D":[6,5,5,5,6],
+    "E":[7,4,6,4,7],"F":[7,4,6,4,4],"G":[7,4,5,5,7],"H":[5,5,7,5,5],"I":[7,2,2,2,7],
+    "J":[1,1,1,5,7],"K":[5,5,6,5,5],"L":[4,4,4,4,7],"M":[5,7,5,5,5],"N":[6,5,5,5,5],
+    "O":[7,5,5,5,7],"P":[7,5,7,4,4],"Q":[7,5,5,7,1],"R":[6,5,6,5,5],"S":[7,4,7,1,7],
+    "T":[7,2,2,2,2],"U":[5,5,5,5,7],"V":[5,5,5,5,2],"W":[5,5,5,7,5],"X":[5,5,2,5,5],
+    "Y":[5,5,2,2,2],"Z":[7,1,2,4,7],".":[0,0,0,0,2],",":[0,0,0,2,4],":":[0,2,0,2,0],
+    "-":[0,0,6,0,0],"+":[0,2,7,2,0],"_":[0,0,0,0,6],"/":[1,1,2,4,4],"%":[4,1,2,4,5],
+    "!":[2,2,2,0,2],"?":[7,1,2,0,2],"*":[0,5,2,5,0],'"':[2,2,0,0,0],"'":[2,2,0,0,0],
+    "(":[1,2,2,2,1],")":[4,2,2,2,4],"[":[6,4,4,4,6],"]":[6,1,1,1,6],"<":[1,2,4,2,1],
+    ">":[4,2,1,2,4],"=":[0,7,0,7,0],"|":[2,2,2,2,2],"~":[0,6,5,0,0] };
+  const SMALL6 = { "0":[7,5,5,5,5,7],"1":[1,3,1,1,1,1],"2":[7,1,6,2,4,7],"3":[7,1,6,1,6,7],
+    "4":[5,5,7,1,1,1],"5":[7,4,7,1,1,7],"6":[7,4,7,5,5,7],"7":[7,1,2,2,2,2],
+    "8":[7,5,7,5,5,7],"9":[7,5,7,1,1,7],"A":[7,5,7,5,5,5],"B":[6,5,6,5,5,6],
+    "C":[7,4,4,4,4,7],"D":[6,5,5,5,5,6],"E":[7,4,6,4,4,7],"F":[7,4,6,4,4,4],
+    "G":[7,4,5,5,5,7],"H":[5,5,7,5,5,5],"I":[7,2,2,2,2,7],"J":[1,1,1,1,5,7],
+    "K":[5,5,6,5,5,5],"L":[4,4,4,4,4,7],"M":[5,7,7,5,5,5],"N":[6,5,5,5,5,5],
+    "O":[7,5,5,5,5,7],"P":[7,5,7,4,4,4],"Q":[7,5,5,5,7,1],"R":[6,5,6,5,5,5],
+    "S":[7,4,7,1,1,7],"T":[7,2,2,2,2,2],"U":[5,5,5,5,5,7],"V":[5,5,5,5,5,2],
+    "W":[5,5,5,7,7,5],"X":[5,5,2,2,5,5],"Y":[5,5,2,2,2,2],"Z":[7,1,2,2,4,7],
+    ".":[0,0,0,0,0,2],",":[0,0,0,0,2,4],":":[0,2,2,0,2,2],"-":[0,0,0,6,0,0],
+    "+":[0,2,7,2,0,0],"_":[0,0,0,0,0,6],"/":[1,1,1,2,4,4],"%":[4,1,1,2,4,5],
+    "!":[2,2,2,2,0,2],"?":[7,1,6,2,0,2],"*":[0,5,2,5,0,0],'"':[2,2,0,0,0,0],
+    "'":[2,2,0,0,0,0],"(":[1,2,2,2,2,1],")":[4,2,2,2,2,4],"[":[6,4,4,4,4,6],
+    "]":[6,1,1,1,1,6],"<":[0,1,2,4,2,1],">":[0,4,2,1,2,4],"=":[0,7,0,7,0,0],
+    "|":[2,2,2,2,2,2],"~":[0,6,5,0,0,0] };
+
+  function smallInk(rows) {
+    let minC = 3, maxC = -1;
+    for (let r = 0; r < rows.length; r++)
+      for (let b = 0; b < 3; b++)
+        if ((rows[r] >> (2 - b)) & 1) { if (b < minC) minC = b; if (b > maxC) maxC = b; }
+    if (maxC < 0) return null;
+    return { minC, inkW: maxC - minC + 1 };
+  }
+
+  // Render-Plan eines Zeichens bei Zielhoehe h.
+  // hand: fertige Kleinschrift-Tabelle (Hoehe 5/6).
+  // auto: Box-Filter ueber die Tinten-Zeilen first..last, gerendert ab
+  // Zeile outY0 - bei h<7 rueckt der Koerper kleinbuchstaben 1 Zeile tiefer.
+  // null: unbekanntes Zeichen / Leerzeichen -> Fallback-Breite.
+  function glyphPlan(ch, h, full) {
+    const g = FONT[ch];
+    if (!g) return null;
+    if (h < 7) {
+      const rows = (h >= 6 ? SMALL6 : SMALL5)[ch];
+      if (rows) {
+        const ink = smallInk(rows);
+        if (!ink) return null;
+        return { hand: rows, gw: ink.inkW, minC: ink.minC };
+      }
+    }
+    let first = 0, last = 6;
+    if (h < 7) {
+      first = 7; last = -1;
+      for (let r = 0; r < 7; r++) {
+        let has = false;
+        for (let b = 0; b < 5; b++) if ((g[r] >> (4 - b)) & 1) { has = true; break; }
+        if (has) { if (r < first) first = r; last = r; }
+      }
+      if (last < 0) return null;
+    }
+    const ink = glyphInk(g);
+    if (!ink) return null;
+    const outY0 = h < 7 && first > 1 ? 1 : 0;
+    return { g, minC: ink.minC, inkW: ink.inkW,
+      gw: Math.max(1, Math.round(ink.inkW * full / 5)),
+      first, last, outY0, outH: h - outY0 };
+  }
+
+  function planAdv(plan, full, bold) {
+    if (!plan) return Math.max(2, Math.round(full * 0.5)) + 1;
+    return plan.gw + (bold ? 1 : 0) + 1;
+  }
+
+  function planPixel(p, tx, ty) {
+    const g = p.g, oh = p.outH, span = p.last + 1 - p.first;
+    const y0 = p.first + ty * span / oh, y1 = p.first + (ty + 1) * span / oh;
+    const x0 = p.minC + tx * p.inkW / p.gw, x1 = p.minC + (tx + 1) * p.inkW / p.gw;
     let sum = 0, area = 0;
     for (let sy = Math.floor(y0); sy < y1; sy++) {
-      if (sy < 0 || sy > 6) continue;
+      if (sy < p.first || sy > p.last) continue;
       const ry = Math.min(y1, sy + 1) - Math.max(y0, sy);
-      for (let sx = Math.floor(x0); sx < Math.ceil(x1) && sx <= x0 + inkW; sx++) {
+      for (let sx = Math.floor(x0); sx < Math.ceil(x1) && sx <= x0 + p.inkW; sx++) {
         if (sx < 0 || sx > 4) continue;
         const rx = Math.min(x1, sx + 1) - Math.max(x0, sx);
         if (rx <= 0) continue;
@@ -76,19 +157,11 @@
     return area > 0 && (sum / area) >= 0.45;
   }
 
-  // Zeichenbreite inkl. genau 1 px Luecke (bold: +1 fuer Strichverstaerkung)
-  function charAdv(ch, full, bold) {
-    const g = FONT[ch];
-    if (!g) return Math.max(2, Math.round(full * 0.5)) + 1; // Leerzeichen
-    const ink = glyphInk(g);
-    const gw = Math.max(1, Math.round(ink.inkW * full / 5));
-    return gw + (bold ? 1 : 0) + 1;
-  }
-
   function textWidth(text, h, bold) {
-    const full = Math.max(2, Math.round(5 * Math.max(2, Math.min(16, Math.round(h || 7))) / 7));
+    h = Math.max(2, Math.min(16, Math.round(h || 7)));
+    const full = Math.max(2, Math.round(5 * h / 7));
     let w = 0;
-    for (const ch of String(text)) w += charAdv(ch, full, bold);
+    for (const ch of String(text)) w += planAdv(glyphPlan(ch, h, full), full, bold);
     return Math.max(0, w - 1);
   }
 
@@ -101,31 +174,43 @@
       for (let xx = x; xx < x + w; xx++) fill(grid, cols, rows, xx, yy, on);
   }
 
-  // Text mit Zielhoehe h (5..16 Dots), optional bold; Abstand zwischen
+  // Text mit Zielhoehe h (2..16 Dots), optional bold; Abstand zwischen
   // Zeichen exakt 1 px. invert: Block mit 1 px Rand um den Text.
+  // h<7 nutzt handgezeichnete Kleinschrift bzw. Tinten-Ausschnitt (oben).
   function drawText(grid, cols, rows, text, ox, oy, h, invert, bold) {
     h = Math.max(2, Math.min(16, Math.round(h || 7)));
     const full = Math.max(2, Math.round(5 * h / 7));
     text = String(text);
-    // 1. Durchlauf: Breiten
+    const plans = [];
     const advs = [];
-    for (const ch of text) advs.push(charAdv(ch, full, bold));
+    for (const ch of text) {
+      const p = glyphPlan(ch, h, full);
+      plans.push(p);
+      advs.push(planAdv(p, full, bold));
+    }
     const total = advs.reduce((a, b) => a + b, 0) - (text.length ? 1 : 0);
     // Invert-Hintergrund: 1 px Rand rundum
     if (invert) fillRect(grid, cols, rows, ox - 1, oy - 1, total + 2, h + 2, true);
     let cx = ox;
     for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      const g = FONT[ch];
-      if (!g) { cx += advs[i]; continue; }
-      const ink = glyphInk(g);
-      const gw = Math.max(1, Math.round(ink.inkW * full / 5));
-      for (let ty = 0; ty < h; ty++)
-        for (let tx = 0; tx < gw; tx++)
-          if (sampleGlyph(g, ink.minC, ink.inkW, gw, h, tx, ty)) {
-            fill(grid, cols, rows, cx + tx, oy + ty, !invert);
-            if (bold) fill(grid, cols, rows, cx + tx + 1, oy + ty, !invert);
-          }
+      const p = plans[i];
+      if (p) {
+        if (p.hand) {
+          for (let ty = 0; ty < Math.min(h, p.hand.length); ty++)
+            for (let tx = 0; tx < p.gw; tx++)
+              if ((p.hand[ty] >> (2 - (p.minC + tx))) & 1) {
+                fill(grid, cols, rows, cx + tx, oy + ty, !invert);
+                if (bold) fill(grid, cols, rows, cx + tx + 1, oy + ty, !invert);
+              }
+        } else {
+          for (let ty = 0; ty < p.outH; ty++)
+            for (let tx = 0; tx < p.gw; tx++)
+              if (planPixel(p, tx, ty)) {
+                fill(grid, cols, rows, cx + tx, oy + p.outY0 + ty, !invert);
+                if (bold) fill(grid, cols, rows, cx + tx + 1, oy + p.outY0 + ty, !invert);
+              }
+        }
+      }
       cx += advs[i];
       if (cx >= cols + full) break;
     }

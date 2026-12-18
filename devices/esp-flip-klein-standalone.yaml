@@ -161,88 +161,174 @@ script:
               d->draw_pixel_at(x, y,
                   (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
             }
-          // 2) Flipdot-Font (identisch zur Dashboard-Vorschau)
-          // GD: Hex-Tabelle, je Glyph 16 Zeichen: 1 Zeichen-Byte + 7 Spalten-Bytes
-          static const char *GD =
-            "300E11131519110E31040C040404040E320E11010204081F331F02040201110E3402060A121F0202351F101E0101110E"
-            "360608101E11110E371F010204080808380E11110E11110E390E11110F01020C410E11111F111111421E11111E11111E"
-            "430E11101010110E441C12111111121C451F10101E10101F461F10101E101010470E11101711110F481111111F111111"
-            "490E04040404040E4A0702010111110E4B111214181412114C1010101010101F4D111B15151111114E11191513111111"
-            "4F0E11111111110E501E11111E101010510E11111115120D521E11111E141211530F10100E01011E541F040404040404"
-            "551111111111110E5611111111110A045711111115151B115811110A040A11115911110A040404045A1F01020408101F"
-            "6100000E010F110F6210101E1111111E6300000F1010100F6401010F1111110F6500000E111F100E6606081E08080808"
-            "67000F11110F011E6810101E1111111169040004040404046A0100010101110E6B101012141814126C0E04040404040E"
-            "6D00001A151515156E00001E111111116F00000E1111110E70001E11111E101071000F11110F01017200001619101010"
-            "7300000F100E011E7404041E04040402750000111111110F7600001111110A04770000111515150A780000110A040A11"
-            "79001111110F011E7A00001F0204081F20000000000000002E00000000000C0C2C000000000C04083A000C0C000C0C00"
-            "2D0000001F0000002B0004041F0404005F0000000000001F2F0001020408100025191A0204080B132104040404040004"
-            "3F0E1101020400042A00150E040E15002704040000000000280204080808040229080402020204085B0E08080808080E"
-            "5D0E02020202020E3C020408100804023E080402010204083D00001F001F00007C040404040404047E00081502000000"
-            "220A0A0000000000";
-          static uint8_t GT[85][8];
+          // 2) Flipdot-Font (identisch zur Dashboard-Vorschau):
+          //    - Handgezeichnete 3px-Kleinschrift (SM5/SM6) fuer Hoehe 5/6,
+          //      weil der Box-Filter beim Verkleinern Struktur verwischt
+          //    - sonst Box-Filter ueber die Tinten-Zeilen (Kleinbuchstaben)
+          //    - h>=7 bleibt exakt wie bisher (Aufskalierung funktioniert)
+          // Tabellenformat: je Glyph 2 Hex Zeichen-Byte + 2 Hex Zeilenzahl
+          // + je Zeile 2 Hex (5x7: Bit 4-c = Spalte c; 3px: Bit 2-c).
+          static const char *GDS =
+            "30070E11131519110E3107040C040404040E32070E11010204081F33071F02040201110E340702060A121F0202"
+            "35071F101E0101110E36070608101E11110E37071F01020408080838070E11110E11110E39070E11110F01020C"
+            "41070E11111F11111142071E11111E11111E43070E11101010110E44071C12111111121C45071F10101E10101F"
+            "46071F10101E10101047070E11101711110F48071111111F11111149070E04040404040E4A070702010111110E"
+            "4B07111214181412114C071010101010101F4D07111B15151111114E07111915131111114F070E11111111110E"
+            "50071E11111E10101051070E11111115120D52071E11111E14121153070F10100E01011E54071F040404040404"
+            "55071111111111110E560711111111110A04570711111115151B11580711110A040A1111590711110A04040404"
+            "5A071F01020408101F610700000E010F110F620710101E1111111E630700000F1010100F640701010F1111110F"
+            "650700000E111F100E660706081E080808086707000F11110F011E680710101E11111111690704000404040404"
+            "6A070100010101110E6B07101012141814126C070E04040404040E6D0700001A151515156E0700001E11111111"
+            "6F0700000E1111110E7007001E11111E10107107000F11110F0101720700001619101010730700000F100E011E"
+            "740704041E0404040275070000111111110F760700001111110A0477070000111515150A78070000110A040A11"
+            "7907001111110F011E7A0700001F0204081F2007000000000000002E0700000000000C0C2C07000000000C0408"
+            "3A07000C0C000C0C002D070000001F0000002B070004041F0404005F070000000000001F2F0700010204081000"
+            "2507191A0204080B132107040404040400043F070E1101020400042A0700150E040E150022070A0A0000000000"
+            "2707040400000000002807020408080804022907080402020204085B070E08080808080E5D070E02020202020E"
+            "3C07020408100804023E07080402010204083D0700001F001F00007C07040404040404047E0700081502000000";
+          static const char *SM5D =
+            "300507050505073105010301010132050701060407330507010601073405050507010135050704070107360507"
+            "040705073705070102020238050705070507390507050701074105070507050542050605060506430507040404"
+            "074405060505050645050704060407460507040604044705070405050748050505070505490507020202074A05"
+            "01010105074B0505050605054C0504040404074D0505070505054E0506050505054F0507050505075005070507"
+            "040451050705050701520506050605055305070407010754050702020202550505050505075605050505050257"
+            "05050505070558050505020505590505050202025A0507010204072E0500000000022C0500000002043A050002"
+            "0002002D0500000600002B0500020702005F0500000000062F0501010204042505040102040521050202020002"
+            "3F0507010200022A050005020500220502020000002705020200000028050102020201290504020202045B0506"
+            "040404065D0506010101063C0501020402013E0504020102043D0500070007007C0502020202027E0500060500"
+            "00";
+          static const char *SM6D =
+            "300607050505050731060103010101013206070106020407330607010601060734060505070101013506070407"
+            "010107360607040705050737060701020202023806070507050507390607050701010741060705070505054206"
+            "060506050506430607040404040744060605050505064506070406040407460607040604040447060704050505"
+            "07480605050705050549060702020202074A060101010105074B060505060505054C060404040404074D060507"
+            "070505054E060605050505054F0607050505050750060705070404045106070505050701520606050605050553"
+            "060704070101075406070202020202550605050505050756060505050505025706050505070705580605050202"
+            "050559060505020202025A060701020204072E060000000000022C060000000002043A060002020002022D0600"
+            "00000600002B060002070200005F060000000000062F0601010102040425060401010204052106020202020002"
+            "3F060701060200022A060005020500002206020200000000270602020000000028060102020202012906040202"
+            "0202045B060604040404065D060601010101063C060001020402013E060004020102043D060007000700007C06"
+            "0202020202027E06000605000000";
+          static uint8_t GT[85][10];
+          static uint8_t S5T[85][10];
+          static uint8_t S6T[85][10];
           static bool gt_init = false;
           if (!gt_init) {
-            for (int i = 0; i < 85; i++)
-              for (int j = 0; j < 8; j++) {
-                const char *hx = GD + i * 16 + j * 2;
-                GT[i][j] = (uint8_t) strtoul(std::string(hx, 2).c_str(), nullptr, 16);
+            const auto parse_tab = [](const char *src, uint8_t dst[][10]) {
+              int off = 0, i = 0;
+              while (src[off] != '\0' && i < 85) {
+                dst[i][0] = (uint8_t) strtoul(std::string(src + off, 2).c_str(), nullptr, 16); off += 2;
+                const uint8_t n = (uint8_t) strtoul(std::string(src + off, 2).c_str(), nullptr, 16); off += 2;
+                dst[i][1] = n;
+                for (int r = 0; r < n && r < 8; r++) {
+                  dst[i][2 + r] = (uint8_t) strtoul(std::string(src + off, 2).c_str(), nullptr, 16); off += 2;
+                }
+                i++;
               }
+            };
+            parse_tab(GDS, GT);
+            parse_tab(SM5D, S5T);
+            parse_tab(SM6D, S6T);
             gt_init = true;
           }
-          const auto find_glyph = [&](char ch) -> const uint8_t (*)[8] {
-            for (int i = 0; i < 85; i++)
-              if ((char) GT[i][0] == ch) return &GT[i];
-            return nullptr;
-          };
-          const auto glyph_ink = [&](const uint8_t (*e)[8], int &min_c, int &ink_w) {
-            min_c = 5; int max_c = -1;
-            for (int r = 0; r < 7; r++)
-              for (int b = 0; b < 5; b++)
-                if (((*e)[r + 1] >> (4 - b)) & 1) {
-                  if (b < min_c) min_c = b;
-                  if (b > max_c) max_c = b;
-                }
-            if (max_c < 0) return false;
-            ink_w = max_c - min_c + 1;
-            return true;
-          };
-          const auto sample_glyph = [&](const uint8_t (*e)[8], int min_c, int ink_w, int gw,
-                                        int h, int tx, int ty) {
-            const double y0 = (double) ty * 7.0 / h, y1 = (double) (ty + 1) * 7.0 / h;
-            const double x0 = min_c + (double) tx * ink_w / gw, x1 = min_c + (double) (tx + 1) * ink_w / gw;
-            double sum = 0, area = 0;
-            for (int sy = (int) floor(y0); (double) sy < y1; sy++) {
-              if (sy < 0 || sy > 6) continue;
-              const double ry = std::min(y1, (double) sy + 1) - std::max(y0, (double) sy);
-              for (int sx = (int) floor(x0); (double) sx < ceil(x1) && (double) sx <= x0 + ink_w; sx++) {
-                if (sx < 0 || sx > 4) continue;
-                const double rx = std::min(x1, (double) sx + 1) - std::max(x0, (double) sx);
-                if (rx <= 0) continue;
-                sum += ry * rx * (double) (((*e)[sy + 1] >> (4 - sx)) & 1);
-                area += ry * rx;
-              }
-            }
-            return area > 0 && (sum / area) >= 0.45;
-          };
-          const auto char_adv = [&](char ch, int full, bool bold) {
-            const auto e = find_glyph(ch);
-            if (!e) return std::max(2, (int) std::lround(full * 0.5)) + 1;
-            int min_c, ink_w;
-            glyph_ink(e, min_c, ink_w);
-            const int gw = std::max(1, (int) std::lround((double) ink_w * full / 5));
-            return gw + (bold ? 1 : 0) + 1;
-          };
           const int h = std::max(2, std::min(16, (int) std::lround((double) id(clock_size).state)));
           const int full = std::max(2, (int) std::lround(5.0 * h / 7));
           const bool inv = id(clock_inv).state;
           const bool bold = id(clock_bold).state;
           const int ox = (int) id(clock_x).state, oy = (int) id(clock_y).state;
+          const auto find_tab = [](uint8_t t[][10], char ch) -> const uint8_t * {
+            for (int i = 0; i < 85; i++)
+              if ((char) t[i][0] == ch && t[i][1] > 0) return t[i];
+            return nullptr;
+          };
+          // Tinten-Spalten eines 5x7-Glyphen (Bit 4-c = Spalte c)
+          const auto ink5 = [](const uint8_t *g, int &min_c, int &ink_w) -> bool {
+            min_c = 5; int max_c = -1;
+            for (int r = 0; r < 7; r++)
+              for (int b = 0; b < 5; b++)
+                if ((g[r] >> (4 - b)) & 1) { if (b < min_c) min_c = b; if (b > max_c) max_c = b; }
+            if (max_c < 0) return false;
+            ink_w = max_c - min_c + 1;
+            return true;
+          };
+          // Tinten-Spalten eines 3px-Hand-Glyphen (Bit 2-c = Spalte c)
+          const auto ink3 = [](const uint8_t *rows, int n, int &min_c, int &ink_w) -> bool {
+            min_c = 3; int max_c = -1;
+            for (int r = 0; r < n; r++)
+              for (int b = 0; b < 3; b++)
+                if ((rows[r] >> (2 - b)) & 1) { if (b < min_c) min_c = b; if (b > max_c) max_c = b; }
+            if (max_c < 0) return false;
+            ink_w = max_c - min_c + 1;
+            return true;
+          };
+          struct Plan { bool ok = false, hand = false; const uint8_t *rows = nullptr; int n = 0, minc = 0, gw = 0;
+                        const uint8_t *g = nullptr; int inkw = 0, first = 0, last = 0, outy = 0, outh = 0; };
+          const auto plan = [&](char ch) -> Plan {
+            Plan p;
+            const uint8_t *e = find_tab(GT, ch);
+            if (!e) return p;
+            const uint8_t *g = e + 2;
+            if (h < 7) {
+              const uint8_t *t = find_tab(h >= 6 ? S6T : S5T, ch);
+              if (t) {
+                int mc, iw;
+                if (ink3(t + 2, t[1], mc, iw)) {
+                  p.ok = true; p.hand = true; p.rows = t + 2; p.n = t[1];
+                  p.minc = mc; p.gw = iw;
+                }
+                return p;
+              }
+            }
+            int first = 0, last = 6;
+            if (h < 7) {
+              first = 7; last = -1;
+              for (int r = 0; r < 7; r++) {
+                bool has = false;
+                for (int b = 0; b < 5; b++) if ((g[r] >> (4 - b)) & 1) { has = true; break; }
+                if (has) { if (r < first) first = r; last = r; }
+              }
+              if (last < 0) return p;
+            }
+            int mc, iw;
+            if (!ink5(g, mc, iw)) return p;
+            p.ok = true; p.g = g; p.minc = mc; p.inkw = iw;
+            p.gw = std::max(1, (int) std::lround((double) iw * full / 5));
+            p.first = first; p.last = last;
+            p.outy = (h < 7 && first > 1) ? 1 : 0;
+            p.outh = h - p.outy;
+            return p;
+          };
+          const auto adv = [&](const Plan &p) -> int {
+            return p.ok ? p.gw + (bold ? 1 : 0) + 1 : std::max(2, (int) std::lround((double) full * 0.5)) + 1;
+          };
+          // Box-Filter-Pixel (identisch zur Dashboard-Lib planPixel)
+          const auto px = [](const Plan &p, int tx, int ty) -> bool {
+            const double span = p.last + 1 - p.first;
+            const double y0 = p.first + (double) ty * span / p.outh;
+            const double y1 = p.first + (double) (ty + 1) * span / p.outh;
+            const double x0 = p.minc + (double) tx * p.inkw / p.gw;
+            const double x1 = p.minc + (double) (tx + 1) * p.inkw / p.gw;
+            double sum = 0, area = 0;
+            for (int sy = (int) floor(y0); (double) sy < y1; sy++) {
+              if (sy < p.first || sy > p.last) continue;
+              const double ry = std::min(y1, (double) sy + 1) - std::max(y0, (double) sy);
+              for (int sx = (int) floor(x0); (double) sx < ceil(x1) && (double) sx <= x0 + p.inkw; sx++) {
+                if (sx < 0 || sx > 4) continue;
+                const double rx = std::min(x1, (double) sx + 1) - std::max(x0, (double) sx);
+                if (rx <= 0) continue;
+                sum += ry * rx * (double) ((p.g[sy] >> (4 - sx)) & 1);
+                area += ry * rx;
+              }
+            }
+            return area > 0 && (sum / area) >= 0.45;
+          };
+          std::vector<Plan> plans;
           std::vector<int> advs;
           int total = 0;
           for (char ch : fmt) {
-            const int a = char_adv(ch, full, bold);
-            advs.push_back(a);
-            total += a;
+            const Plan p = plan(ch);
+            const int a = adv(p);
+            plans.push_back(p); advs.push_back(a); total += a;
           }
           if (!fmt.empty()) total -= 1;
           const auto fill_px = [&](int x, int y, bool on) {
@@ -255,18 +341,25 @@ script:
                 fill_px(xx, yy, true);
           int cx = ox;
           for (size_t i = 0; i < fmt.size(); i++) {
-            const char ch = fmt[i];
-            const auto e = find_glyph(ch);
-            if (!e) { cx += advs[i]; continue; }
-            int min_c, ink_w;
-            glyph_ink(e, min_c, ink_w);
-            const int gw = std::max(1, (int) std::lround((double) ink_w * full / 5));
-            for (int ty = 0; ty < h; ty++)
-              for (int tx = 0; tx < gw; tx++)
-                if (sample_glyph(e, min_c, ink_w, gw, h, tx, ty)) {
-                  fill_px(cx + tx, oy + ty, !inv);
-                  if (bold) fill_px(cx + tx + 1, oy + ty, !inv);
-                }
+            const Plan &p = plans[i];
+            if (p.ok) {
+              if (p.hand) {
+                const int gh = std::min(h, p.n);
+                for (int ty = 0; ty < gh; ty++)
+                  for (int tx = 0; tx < p.gw; tx++)
+                    if ((p.rows[ty] >> (2 - (p.minc + tx))) & 1) {
+                      fill_px(cx + tx, oy + ty, !inv);
+                      if (bold) fill_px(cx + tx + 1, oy + ty, !inv);
+                    }
+              } else {
+                for (int ty = 0; ty < p.outh; ty++)
+                  for (int tx = 0; tx < p.gw; tx++)
+                    if (px(p, tx, ty)) {
+                      fill_px(cx + tx, oy + p.outy + ty, !inv);
+                      if (bold) fill_px(cx + tx + 1, oy + p.outy + ty, !inv);
+                    }
+              }
+            }
             cx += advs[i];
             if (cx >= W + full) break;
           }
