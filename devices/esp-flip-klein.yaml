@@ -113,6 +113,11 @@ globals:
     type: std::string
     restore_value: false
     initial_value: ""
+  # Update-Takt der Uhr als Global (TemplateSelect hat in Lambdas kein .state)
+  - id: clock_upd_s
+    type: std::string
+    restore_value: false
+    initial_value: '"60s"'
   # Basis-Bild (letzte via draw_bitmap empfangene Bitmap)
   - id: base_bits
     type: std::vector<uint8_t>
@@ -162,7 +167,7 @@ script:
           // Update-Takt: Frame spaetestens alle clock_upd Sekunden erneut
           // senden (noetig fuer %S-Formate, pult haengende Dots nach).
           static uint32_t clock_bucket = 0;
-          const std::string upd = id(clock_upd).state;
+          const std::string upd = id(clock_upd_s);
           const int upd_s = upd == "1s" ? 1 : upd == "2s" ? 2 : upd == "5s" ? 5 :
                             upd == "10s" ? 10 : upd == "15s" ? 15 : upd == "30s" ? 30 : 60;
           const uint32_t bucket = (uint32_t) (now.timestamp / upd_s);
@@ -432,7 +437,9 @@ select:
     restore_value: true
     on_value:
       then:
-        - lambda: id(clock_last) = "";
+        - lambda: |-
+            id(clock_upd_s) = x;
+            id(clock_last) = "";
         - script.execute: refresh_clock_soon
 
 text_sensor:
