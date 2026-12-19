@@ -14,6 +14,7 @@ class FlipdotCard extends HTMLElement {
       clock_y: "number.flip_klein_clock_y",
       clock_size: "number.flip_klein_clock_size",
       clock_fmt: "text.flip_klein_clock_format",
+      clock_upd: "select.flip_klein_clock_update",
       clock_inv: "switch.flip_klein_clock_invert",
       clock_bold: "switch.flip_klein_clock_bold",
     };
@@ -29,6 +30,7 @@ class FlipdotCard extends HTMLElement {
       // Migration: alte Scale-Werte (1x/2x) fuer Text-Elemente -> Hoehe (7/14)
       if (el.t !== "bmp" && el.s >= 1 && el.s <= 2) el.s = el.s === 2 ? 14 : 7;
       if (!el.s) el.s = el.t === "bmp" ? 1 : 7;
+      if (el.t === "clock" && !el.upd) el.upd = "60s";
       delete el.tpl;
     });
     // Migration: frueher separat gespeicherte gemalte Pixel (flipdot-paint)
@@ -272,7 +274,7 @@ class FlipdotCard extends HTMLElement {
       if (this._elements.length || hasPaint) {
         const layouts = this._loadLS("flipdot-layouts", {});
         layouts["Autosave"] = {
-          els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex })),
+          els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd })),
           paint: this._paint ? L.hexRows(this._paint, this._cols, this._rows) : [],
         };
         this._saveLS("flipdot-layouts", layouts);
@@ -368,7 +370,7 @@ class FlipdotCard extends HTMLElement {
       const name = layName.value.trim() || laySel.value || ("Layout " + Date.now());
       const layouts = this._loadLS("flipdot-layouts", {});
       layouts[name] = {
-        els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex })),
+        els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd })),
         paint: this._paint ? L.hexRows(this._paint, this._cols, this._rows) : [],
       };
       this._saveLS("flipdot-layouts", layouts);
@@ -675,6 +677,22 @@ class FlipdotCard extends HTMLElement {
         this._redrawGrid();
       });
       cr.appendChild(fmtIn);
+      const updSel = document.createElement("select");
+      updSel.className = "fd-sl";
+      updSel.style.flex = "0 0 72px";
+      updSel.title = "Wie oft die Uhr auf dem Display aktualisiert wird";
+      ["1s", "2s", "5s", "10s", "15s", "30s", "60s"].forEach((u) => {
+        const o = document.createElement("option");
+        o.value = u; o.textContent = u;
+        if ((el.upd || "60s") === u) o.selected = true;
+        updSel.appendChild(o);
+      });
+      updSel.addEventListener("change", () => {
+        el.upd = updSel.value;
+        this._saveElements();
+        if (el._prevEl) this._updatePreviewText(el, el._prevEl);
+      });
+      cr.appendChild(updSel);
       const hint = document.createElement("span");
       hint.className = "fd-x";
       hint.textContent = "%H %M %S %d %m";
@@ -709,7 +727,7 @@ class FlipdotCard extends HTMLElement {
   _updatePreviewText(el, prev) {
     if (el.t === "text") prev.textContent = "→ " + (el.text || "");
     else if (el.t === "tpl") prev.textContent = "→ " + (el.result !== undefined ? el.result : "(…)");
-    else if (el.t === "clock") prev.textContent = "→ " + window.FLIPDOT_LIB.formatClock(el.fmt) + " (gerendert auf dem ESP, 1 s)";
+    else if (el.t === "clock") prev.textContent = "→ " + window.FLIPDOT_LIB.formatClock(el.fmt) + " (auf dem ESP, alle " + (el.upd || "60s") + ")";
     else if (el.t === "bmp") {
       const s = window.FLIPDOT_LIB.bmpSize(el.bmp, el.s || 1);
       prev.textContent = "→ " + el.bmp + (s ? " (" + s.w + "×" + s.h + ")" : "");
@@ -733,7 +751,7 @@ class FlipdotCard extends HTMLElement {
   _saveElements() {
     this._saveLS("flipdot-elements", this._elements.map((e) => ({
       t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold,
-      text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex,
+      text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd,
     })));
   }
 
@@ -961,6 +979,9 @@ class FlipdotCard extends HTMLElement {
     };
     boolSw(this._cfg.clock_inv, el.inv);
     boolSw(this._cfg.clock_bold, !!el.bold);
+    const u = st(this._cfg.clock_upd);
+    if (u && u.state !== (el.upd || "60s"))
+      call("select", "select_option", { entity_id: this._cfg.clock_upd, option: el.upd || "60s" });
   }
 
   _syncDynamic() {

@@ -159,8 +159,16 @@ script:
           rep("%S", two(now.second));
           rep("%d", two(now.day_of_month));
           rep("%m", two(now.month));
-          if (fmt == id(clock_last))
-            return;  // Bitmap unveraendert -> nichts senden
+          // Update-Takt: Frame spaetestens alle clock_upd Sekunden erneut
+          // senden (noetig fuer %S-Formate, pult haengende Dots nach).
+          static uint32_t clock_bucket = 0;
+          const std::string upd = id(clock_upd).state;
+          const int upd_s = upd == "1s" ? 1 : upd == "2s" ? 2 : upd == "5s" ? 5 :
+                            upd == "10s" ? 10 : upd == "15s" ? 15 : upd == "30s" ? 30 : 60;
+          const uint32_t bucket = (uint32_t) (now.timestamp / upd_s);
+          if (fmt == id(clock_last) && bucket == clock_bucket)
+            return;  // weder Text noch Takt-Bucket geaendert
+          clock_bucket = bucket;
           id(clock_last) = fmt;
           auto *d = id(flip_display);
           const int W = ${disp_width}, H = ${disp_height};
@@ -401,6 +409,27 @@ text:
     optimistic: true
     restore_value: true
     initial_value: "%H:%M"
+    on_value:
+      then:
+        - lambda: id(clock_last) = "";
+        - script.execute: refresh_clock_soon
+
+select:
+  # Update-Takt der Uhr: Frame spaetestens alle N Sekunden erneut senden
+  - platform: template
+    name: Clock Update
+    id: clock_upd
+    options:
+      - "1s"
+      - "2s"
+      - "5s"
+      - "10s"
+      - "15s"
+      - "30s"
+      - "60s"
+    initial_option: "60s"
+    optimistic: true
+    restore_value: true
     on_value:
       then:
         - lambda: id(clock_last) = "";
