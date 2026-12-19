@@ -46,6 +46,7 @@ api:
                 }
               }
             }
+            d->send_blank_bitmap();
             d->send_bitmap();
             id(bitmap_active) = true;
             if (id(clock_on).state) {
@@ -376,6 +377,7 @@ script:
             cx += advs[i];
             if (cx >= W + full) break;
           }
+          d->send_blank_bitmap();
           d->send_bitmap();
 
 text:
@@ -484,6 +486,7 @@ switch:
                 d->draw_pixel_at(x, y,
                     (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
               }
+            d->send_blank_bitmap();
             d->send_bitmap();
 
   - platform: template
@@ -559,6 +562,7 @@ interval:
                               (((id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u) != 0);
               d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
             }
+          d->send_blank_bitmap();
           d->send_bitmap();
 
 button:
