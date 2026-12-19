@@ -46,9 +46,8 @@ api:
                 }
               }
             }
-            d->send_bitmap();
-            d->send_bitmap();  // Doppelt: An-Pulse wiederholen (haengende Dots)
             id(bitmap_active) = true;
+            id(frame_dirty) = true;  // Bild geaendert -> gepacet senden (interval 2s)
             if (id(clock_on).state) {
               id(clock_last) = "";  // Dedup zuruecksetzen -> Uhr sofort neu zeichnen
               id(script_refresh_clock).execute();
@@ -101,6 +100,10 @@ time:
 
 globals:
   - id: bitmap_active
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: frame_dirty
     type: bool
     restore_value: false
     initial_value: "false"
@@ -377,8 +380,7 @@ script:
             cx += advs[i];
             if (cx >= W + full) break;
           }
-          d->send_bitmap();
-          d->send_bitmap();  // Doppelt: An-Pulse wiederholen
+          id(frame_dirty) = true;  // gepacet senden (interval 2s)
 
 text:
   # Uhr-Format, gerendert wird auf dem ESP (siehe script_refresh_clock)
@@ -486,8 +488,7 @@ switch:
                 d->draw_pixel_at(x, y,
                     (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
               }
-            d->send_bitmap();
-            d->send_bitmap();  // Doppelt: An-Pulse wiederholen
+            id(frame_dirty) = true;  // gepacet senden (interval 2s)
 
   - platform: template
     name: Clock Invert
@@ -537,6 +538,17 @@ switch:
             }
 
 interval:
+  # Gepaceter Frame-Sender: max. EIN Bitmap-Frame alle 2s. Der Mobitec-
+  # Controller ist langsam; Frames dicht hintereinander werden verworfen
+  # oder fehlinterpretiert (Dots flippen nicht / gehen aus).
+  - interval: 2s
+    then:
+      - lambda: |-
+          if (id(frame_dirty)) {
+            id(frame_dirty) = false;
+            id(flip_display).send_bitmap();
+          }
+
   # Uhr: laeuft komplett auf dem ESP, sekundengenau ohne HA-Roundtrip
   - interval: 1s
     then:
@@ -562,8 +574,7 @@ interval:
                               (((id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u) != 0);
               d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
             }
-          d->send_bitmap();
-          d->send_bitmap();  // Doppelt: An-Pulse wiederholen
+          id(frame_dirty) = true;  // gepacet senden (interval 2s)
 
 button:
   - platform: template
@@ -572,6 +583,7 @@ button:
       then:
         - lambda: |-
             id(flip_display).fill_display();
+            id(frame_dirty) = false;
             const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
             id(base_bits).assign(need, 0xFF);
             id(bitmap_active) = true;
@@ -587,6 +599,7 @@ button:
         - lambda: |-
             id(bitmap_active) = false;
             id(flip_display).clear_display();
+            id(frame_dirty) = false;
             const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
             id(base_bits).assign(need, 0);
             if (id(clock_on).state) {
