@@ -46,8 +46,8 @@ api:
                 }
               }
             }
-            d->send_blank_bitmap();
             d->send_bitmap();
+            d->send_bitmap();  // Doppelt: An-Pulse wiederholen (haengende Dots)
             id(bitmap_active) = true;
             if (id(clock_on).state) {
               id(clock_last) = "";  // Dedup zuruecksetzen -> Uhr sofort neu zeichnen
@@ -377,8 +377,8 @@ script:
             cx += advs[i];
             if (cx >= W + full) break;
           }
-          d->send_blank_bitmap();
           d->send_bitmap();
+          d->send_bitmap();  // Doppelt: An-Pulse wiederholen
 
 text:
   # Uhr-Format, gerendert wird auf dem ESP (siehe script_refresh_clock)
@@ -486,8 +486,8 @@ switch:
                 d->draw_pixel_at(x, y,
                     (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
               }
-            d->send_blank_bitmap();
             d->send_bitmap();
+            d->send_bitmap();  // Doppelt: An-Pulse wiederholen
 
   - platform: template
     name: Clock Invert
@@ -562,8 +562,8 @@ interval:
                               (((id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u) != 0);
               d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
             }
-          d->send_blank_bitmap();
           d->send_bitmap();
+          d->send_bitmap();  // Doppelt: An-Pulse wiederholen
 
 button:
   - platform: template
