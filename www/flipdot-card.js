@@ -48,6 +48,7 @@ class FlipdotCard extends HTMLElement {
     this._removeDocStops();
     if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
     if (this._autoTimer) { clearInterval(this._autoTimer); this._autoTimer = null; }
+    if (this._paintTimer) { clearTimeout(this._paintTimer); this._paintTimer = null; }
   }
 
   _loadLS(key, fallback) {
@@ -176,8 +177,17 @@ class FlipdotCard extends HTMLElement {
     // (sonst wuerde _render z.B. ein gerade geladenes Layout leeren)
     if (!this._paint || this._paint.length !== this._rows ||
         !this._paint[0] || this._paint[0].length !== this._cols) {
-      this._paint = [];
-      for (let y = 0; y < this._rows; y++) this._paint.push(new Array(this._cols).fill(false));
+      // Gemalte Pixel sind persistent (localStorage): Beim Neuaufbau des
+      // Rasters zuerst den gespeicherten Stand wiederherstellen, statt
+      // alles zu leeren - sonst verschwindet Gemaltes beim Reload.
+      const savedPaint = this._loadLS("flipdot-paint", null);
+      if (savedPaint && savedPaint.c === this._cols && savedPaint.r === this._rows &&
+          Array.isArray(savedPaint.hex)) {
+        this._paint = L.parseHex(savedPaint.hex, this._cols, this._rows);
+      } else {
+        this._paint = [];
+        for (let y = 0; y < this._rows; y++) this._paint.push(new Array(this._cols).fill(false));
+      }
     }
     for (let y = 0; y < this._rows; y++) {
       for (let x = 0; x < this._cols; x++) {
@@ -355,6 +365,7 @@ class FlipdotCard extends HTMLElement {
       this._elements = JSON.parse(JSON.stringify(lay.els));
       this._paint = L.parseHex(lay.paint, this._cols, this._rows);
       this._saveElements();
+      this._savePaintSoon();
       this._render();
     });
     mkBtn(layRow, "Löschen", () => {
@@ -719,11 +730,29 @@ class FlipdotCard extends HTMLElement {
       }
   }
 
+  // Gemalte Pixel persistent ablegen (entprellt): ueberleben einen Reload
+  // des Dashboards. Wird bei jeder Mal-Aenderung und beim Laden eines
+  // Layouts aufgerufen.
+  _savePaintSoon() {
+    if (this._paintTimer) clearTimeout(this._paintTimer);
+    this._paintTimer = setTimeout(() => {
+      this._paintTimer = null;
+      const L = window.FLIPDOT_LIB;
+      if (L && this._paint && this._paint.length === this._rows && this._paint[0] &&
+          this._paint[0].length === this._cols)
+        this._saveLS("flipdot-paint", {
+          c: this._cols, r: this._rows,
+          hex: L.hexRows(this._paint, this._cols, this._rows),
+        });
+    }, 400);
+  }
+
   _applyPaint(cell) {
     const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
     this._paint[y][x] = this._painting;
     cell.dataset.p = this._painting ? "1" : "0";
     cell.classList.toggle("on", !!(this._painting || this._elemOn[y][x]));
+    this._savePaintSoon();
   }
 
   // Vom letzten gemalten Pixel eine durchgehende Linie zur Zielzelle ziehen,
@@ -758,6 +787,7 @@ class FlipdotCard extends HTMLElement {
     for (let y = 0; y < this._rows; y++)
       for (let x = 0; x < this._cols; x++) fn(x, y);
     this._redrawGrid();
+    this._savePaintSoon();
   }
 
   _sendBitmap() {

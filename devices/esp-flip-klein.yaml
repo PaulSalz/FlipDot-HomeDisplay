@@ -46,11 +46,12 @@ api:
                 }
               }
             }
-            d->send_bitmap();
             id(bitmap_active) = true;
             if (id(clock_on).state) {
-              id(clock_last) = "";  // Dedup zuruecksetzen -> Uhr sofort neu zeichnen
-              id(script_refresh_clock).execute();
+              id(clock_last) = "";  // Dedup zuruecksetzen -> Uhr neu zeichnen
+              id(refresh_clock_soon).execute();  // entprellt: nur EIN Frame
+            } else {
+              d->send_bitmap();
             }
     - action: clear_bitmap
       then:
@@ -58,10 +59,11 @@ api:
             id(bitmap_active) = false;
             const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
             id(base_bits).assign(need, 0);
-            id(flip_display).clear_display();
             if (id(clock_on).state) {
               id(clock_last) = "";
-              id(script_refresh_clock).execute();
+              id(refresh_clock_soon).execute();  // entprellt: nur EIN Frame
+            } else {
+              id(flip_display).clear_display();
             }
 
 external_components:
@@ -120,6 +122,17 @@ globals:
 # Uhr-Bild neu aufbauen: Basis wiederherstellen, Uhr-Text zeichnen, senden.
 # Der 5x7-Font samt Box-Filter-Skalierung ist identisch zur Dashboard-Vorschau.
 script:
+  # Entprellter Uhr-Refresh: schnelle aufeinanderfolgende Aenderungen
+  # (Layout-Senden setzt x/y/size/invert/bold nacheinander, jede manuelle
+  # Aenderung einzeln) loesen dadurch nur EINEN Frame aus, sobald 400ms
+  # Ruhe herrscht - der langsame Mobitec-Controller zeigte sonst jede
+  # Zwischenversion einzeln auf dem Display.
+  - id: refresh_clock_soon
+    mode: restart
+    then:
+      - delay: 400ms
+      - script.execute: script_refresh_clock
+
   - id: script_refresh_clock
     then:
       - lambda: |-
@@ -391,7 +404,7 @@ text:
     on_value:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
 
 text_sensor:
   # Groesse des Displays als Status ("28x16") - die Lovelace-Karte liest
@@ -415,7 +428,7 @@ number:
     on_value:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
 
   - platform: template
     name: Clock Y
@@ -429,7 +442,7 @@ number:
     on_value:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
 
   - platform: template
     name: Clock Size
@@ -443,7 +456,7 @@ number:
     on_value:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
 
   - platform: template
     name: Display Update Interval
@@ -468,7 +481,7 @@ switch:
     turn_on_action:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
     turn_off_action:
       then:
         # Uhr abschalten: Basis ohne Uhr erneut senden
@@ -494,11 +507,11 @@ switch:
     turn_on_action:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
     turn_off_action:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
 
   - platform: template
     name: Clock Bold
@@ -508,11 +521,11 @@ switch:
     turn_on_action:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
     turn_off_action:
       then:
         - lambda: id(clock_last) = "";
-        - script.execute: script_refresh_clock
+        - script.execute: refresh_clock_soon
 
   # Blinken: schaltet die Basis-Anzeige sekündlich ein/aus
   - platform: template
@@ -530,14 +543,14 @@ switch:
             // Basis ohne Blink-Wiederholung erneut senden
             if (id(clock_on).state) {
               id(clock_last) = "";
-              id(script_refresh_clock).execute();
+              id(refresh_clock_soon).execute();
             }
 
 interval:
   # Uhr: laeuft komplett auf dem ESP, sekundengenau ohne HA-Roundtrip
   - interval: 1s
     then:
-      - script.execute: script_refresh_clock
+      - script.execute: refresh_clock_soon
 
   # Blinken (nur wenn Uhr aus ist; die Uhr hat Vorrang)
   - interval: 1s
@@ -567,13 +580,14 @@ button:
     on_press:
       then:
         - lambda: |-
-            id(flip_display).fill_display();
             const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
             id(base_bits).assign(need, 0xFF);
             id(bitmap_active) = true;
             if (id(clock_on).state) {
               id(clock_last) = "";
-              id(script_refresh_clock).execute();
+              id(refresh_clock_soon).execute();
+            } else {
+              id(flip_display).fill_display();
             }
 
   - platform: template
@@ -582,12 +596,13 @@ button:
       then:
         - lambda: |-
             id(bitmap_active) = false;
-            id(flip_display).clear_display();
             const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
             id(base_bits).assign(need, 0);
             if (id(clock_on).state) {
               id(clock_last) = "";
-              id(script_refresh_clock).execute();
+              id(refresh_clock_soon).execute();
+            } else {
+              id(flip_display).clear_display();
             }
 
 display:
