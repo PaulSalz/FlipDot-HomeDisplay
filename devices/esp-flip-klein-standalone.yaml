@@ -47,7 +47,7 @@ api:
               }
             }
             id(bitmap_active) = true;
-            id(frame_dirty) = true;  // Bild geaendert -> gepacet senden (interval 2s)
+            id(send_paced).execute();
             if (id(clock_on).state) {
               id(clock_last) = "";  // Dedup zuruecksetzen -> Uhr sofort neu zeichnen
               id(script_refresh_clock).execute();
@@ -107,6 +107,10 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  - id: frame_last_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
   - id: blink_on
     type: bool
     restore_value: false
@@ -124,6 +128,23 @@ globals:
 # Uhr-Bild neu aufbauen: Basis wiederherstellen, Uhr-Text zeichnen, senden.
 # Der 5x7-Font samt Box-Filter-Skalierung ist identisch zur Dashboard-Vorschau.
 script:
+  # Senden mit Mindestabstand: SOFORT, wenn der Controller seit >1.5s
+  # ruht (Normalfall -> Display flippt direkt); sonst frame_dirty setzen,
+  # der Nachhol-Sender (unten im interval) schickt es, sobald der
+  # Abstand wieder reicht.
+  - id: send_paced
+    then:
+      - if:
+          condition:
+            lambda: 'return (millis() - id(frame_last_ms)) > 1500;'
+          then:
+            - lambda: |-
+                id(frame_last_ms) = millis();
+                id(frame_dirty) = false;
+                id(flip_display).send_bitmap();
+          else:
+            - lambda: id(frame_dirty) = true;
+
   - id: script_refresh_clock
     then:
       - lambda: |-
@@ -380,7 +401,7 @@ script:
             cx += advs[i];
             if (cx >= W + full) break;
           }
-          id(frame_dirty) = true;  // gepacet senden (interval 2s)
+          id(send_paced).execute();
 
 text:
   # Uhr-Format, gerendert wird auf dem ESP (siehe script_refresh_clock)
@@ -488,7 +509,7 @@ switch:
                 d->draw_pixel_at(x, y,
                     (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
               }
-            id(frame_dirty) = true;  // gepacet senden (interval 2s)
+            id(send_paced).execute();
 
   - platform: template
     name: Clock Invert
@@ -538,16 +559,15 @@ switch:
             }
 
 interval:
-  # Gepaceter Frame-Sender: max. EIN Bitmap-Frame alle 2s. Der Mobitec-
-  # Controller ist langsam; Frames dicht hintereinander werden verworfen
-  # oder fehlinterpretiert (Dots flippen nicht / gehen aus).
-  - interval: 2s
+  # Nachhol-Sender: ein zurueckgestelltes frame_dirty wird geholt, sobald
+  # der Mindestabstand (1.5s) zum letzten Frame wieder reicht.
+  - interval: 1s
     then:
-      - lambda: |-
-          if (id(frame_dirty)) {
-            id(frame_dirty) = false;
-            id(flip_display).send_bitmap();
-          }
+      - if:
+          condition:
+            lambda: 'return id(frame_dirty);'
+          then:
+            - lambda: id(send_paced).execute();
 
   # Uhr: laeuft komplett auf dem ESP, sekundengenau ohne HA-Roundtrip
   - interval: 1s
@@ -574,7 +594,7 @@ interval:
                               (((id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u) != 0);
               d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
             }
-          id(frame_dirty) = true;  // gepacet senden (interval 2s)
+          id(send_paced).execute();
 
 button:
   - platform: template
@@ -584,6 +604,7 @@ button:
         - lambda: |-
             id(flip_display).fill_display();
             id(frame_dirty) = false;
+            id(frame_last_ms) = millis();
             const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
             id(base_bits).assign(need, 0xFF);
             id(bitmap_active) = true;
@@ -600,6 +621,7 @@ button:
             id(bitmap_active) = false;
             id(flip_display).clear_display();
             id(frame_dirty) = false;
+            id(frame_last_ms) = millis();
             const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
             id(base_bits).assign(need, 0);
             if (id(clock_on).state) {
