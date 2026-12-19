@@ -206,7 +206,7 @@ script:
           if (!gt_init) {
             const auto parse_tab = [](const char *src, uint8_t dst[][10]) {
               int off = 0, i = 0;
-              while (src[off] != '\0' && i < 85) {
+              while (src[off] != 0 && i < 85) {
                 dst[i][0] = (uint8_t) strtoul(std::string(src + off, 2).c_str(), nullptr, 16); off += 2;
                 const uint8_t n = (uint8_t) strtoul(std::string(src + off, 2).c_str(), nullptr, 16); off += 2;
                 dst[i][1] = n;
