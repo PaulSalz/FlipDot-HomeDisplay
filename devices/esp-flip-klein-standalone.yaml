@@ -161,11 +161,14 @@ script:
               d->draw_pixel_at(x, y,
                   (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
             }
-          // 2) Flipdot-Font (identisch zur Dashboard-Vorschau):
-          //    - Handgezeichnete 3px-Kleinschrift (SM5/SM6) fuer Hoehe 5/6,
-          //      weil der Box-Filter beim Verkleinern Struktur verwischt
-          //    - sonst Box-Filter ueber die Tinten-Zeilen (Kleinbuchstaben)
-          //    - h>=7 bleibt exakt wie bisher (Aufskalierung funktioniert)
+          // 2) Flipdot-Font (identisch zur Dashboard-Vorschau).
+          // Nur zwei native Groessen: 5px (eigener Zeichensatz) und 7px
+          // (5x7-Font 1:1) - Skalieren ist auf 28x16 unleserlich.
+          //   5px: SM5 = handgezeichnete Ziffern/Grossbuchstaben/Satzzeichen;
+          //        alles andere = exakter 1:1-Tintenausschnitt aus dem 5x7-
+          //        Glyphen, laengere Glyphen verlieren nur angrenzende
+          //        Duplikat-Zeilen (Stamm-Wiederholungen)
+          //   7px: 5x7-Glyph 1:1 (Box-Filter mit ganzzahligen Grenzen = exakt)
           // Tabellenformat: je Glyph 2 Hex Zeichen-Byte + 2 Hex Zeilenzahl
           // + je Zeile 2 Hex (5x7: Bit 4-c = Spalte c; 3px: Bit 2-c).
           static const char *GDS =
@@ -197,21 +200,8 @@ script:
             "3F0507010200022A050005020500220502020000002705020200000028050102020201290504020202045B0506"
             "040404065D0506010101063C0501020402013E0504020102043D0500070007007C0502020202027E0500060500"
             "00";
-          static const char *SM6D =
-            "300607050505050731060103010101013206070106020407330607010601060734060505070101013506070407"
-            "010107360607040705050737060701020202023806070507050507390607050701010741060705070505054206"
-            "060506050506430607040404040744060605050505064506070406040407460607040604040447060704050505"
-            "07480605050705050549060702020202074A060101010105074B060505060505054C060404040404074D060507"
-            "070505054E060605050505054F0607050505050750060705070404045106070505050701520606050605050553"
-            "060704070101075406070202020202550605050505050756060505050505025706050505070705580605050202"
-            "050559060505020202025A060701020204072E060000000000022C060000000002043A060002020002022D0600"
-            "00000600002B060002070200005F060000000000062F0601010102040425060401010204052106020202020002"
-            "3F060701060200022A060005020500002206020200000000270602020000000028060102020202012906040202"
-            "0202045B060604040404065D060601010101063C060001020402013E060004020102043D060007000700007C06"
-            "0202020202027E06000605000000";
           static uint8_t GT[85][10];
           static uint8_t S5T[85][10];
-          static uint8_t S6T[85][10];
           static bool gt_init = false;
           if (!gt_init) {
             const auto parse_tab = [](const char *src, uint8_t dst[][10]) {
@@ -228,10 +218,11 @@ script:
             };
             parse_tab(GDS, GT);
             parse_tab(SM5D, S5T);
-            parse_tab(SM6D, S6T);
             gt_init = true;
           }
-          const int h = std::max(2, std::min(16, (int) std::lround((double) id(clock_size).state)));
+          int h = (int) std::lround((double) id(clock_size).state);
+          h = std::max(2, std::min(16, h));
+          h = h < 7 ? 5 : 7;
           const int full = std::max(2, (int) std::lround(5.0 * h / 7));
           const bool inv = id(clock_inv).state;
           const bool bold = id(clock_bold).state;
@@ -261,15 +252,16 @@ script:
             ink_w = max_c - min_c + 1;
             return true;
           };
-          struct Plan { bool ok = false, hand = false; const uint8_t *rows = nullptr; int n = 0, minc = 0, gw = 0;
-                        const uint8_t *g = nullptr; int inkw = 0, first = 0, last = 0, outy = 0, outh = 0; };
+          struct Plan { bool ok = false, hand = false, one = false; const uint8_t *rows = nullptr; int n = 0, minc = 0, gw = 0;
+                        const uint8_t *g = nullptr; int inkw = 0, first = 0, last = 0, outy = 0, outh = 0;
+                        int srcrows[5]; };
           const auto plan = [&](char ch) -> Plan {
             Plan p;
             const uint8_t *e = find_tab(GT, ch);
             if (!e) return p;
             const uint8_t *g = e + 2;
-            if (h < 7) {
-              const uint8_t *t = find_tab(h >= 6 ? S6T : S5T, ch);
+            if (h == 5) {
+              const uint8_t *t = find_tab(S5T, ch);
               if (t) {
                 int mc, iw;
                 if (ink3(t + 2, t[1], mc, iw)) {
@@ -280,7 +272,7 @@ script:
               }
             }
             int first = 0, last = 6;
-            if (h < 7) {
+            if (h == 5) {
               first = 7; last = -1;
               for (int r = 0; r < 7; r++) {
                 bool has = false;
@@ -288,20 +280,33 @@ script:
                 if (has) { if (r < first) first = r; last = r; }
               }
               if (last < 0) return p;
+              int mc, iw;
+              if (!ink5(g, mc, iw)) return p;
+              // 1:1-Zeilauswahl: nur angrenzende Duplikat-Zeilen entfernen
+              int cnt = 0;
+              for (int r = first; r <= last; r++) p.srcrows[cnt++] = r;
+              while (cnt > 5) {
+                int di = -1;
+                for (int k = 1; k < cnt; k++)
+                  if (g[p.srcrows[k]] == g[p.srcrows[k - 1]]) { di = k; break; }
+                if (di >= 0) { for (int k2 = di; k2 + 1 < cnt; k2++) p.srcrows[k2] = p.srcrows[k2 + 1]; cnt--; }
+                else cnt--;
+              }
+              p.ok = true; p.one = true; p.g = g; p.minc = mc; p.gw = iw;
+              p.outy = 5 - cnt; p.outh = cnt;
+              return p;
             }
             int mc, iw;
             if (!ink5(g, mc, iw)) return p;
             p.ok = true; p.g = g; p.minc = mc; p.inkw = iw;
             p.gw = std::max(1, (int) std::lround((double) iw * full / 5));
-            p.first = first; p.last = last;
-            p.outy = (h < 7 && first > 1) ? 1 : 0;
-            p.outh = h - p.outy;
+            p.first = first; p.last = last; p.outy = 0; p.outh = h;
             return p;
           };
           const auto adv = [&](const Plan &p) -> int {
             return p.ok ? p.gw + (bold ? 1 : 0) + 1 : std::max(2, (int) std::lround((double) full * 0.5)) + 1;
           };
-          // Box-Filter-Pixel (identisch zur Dashboard-Lib planPixel)
+          // Box-Filter-Pixel nur fuer h=7 (Grenzen ganzzahlig => exakt 1:1)
           const auto px = [](const Plan &p, int tx, int ty) -> bool {
             const double span = p.last + 1 - p.first;
             const double y0 = p.first + (double) ty * span / p.outh;
@@ -350,6 +355,14 @@ script:
                     if ((p.rows[ty] >> (2 - (p.minc + tx))) & 1) {
                       fill_px(cx + tx, oy + ty, !inv);
                       if (bold) fill_px(cx + tx + 1, oy + ty, !inv);
+                    }
+              } else if (p.one) {
+                // 1:1-Tintenausschnitt: keine Skalierung, kein Filter
+                for (int ty = 0; ty < p.outh; ty++)
+                  for (int tx = 0; tx < p.gw; tx++)
+                    if ((p.g[p.srcrows[ty]] >> (4 - (p.minc + tx))) & 1) {
+                      fill_px(cx + tx, oy + p.outy + ty, !inv);
+                      if (bold) fill_px(cx + tx + 1, oy + p.outy + ty, !inv);
                     }
               } else {
                 for (int ty = 0; ty < p.outh; ty++)
@@ -422,8 +435,8 @@ number:
     name: Clock Size
     id: clock_size
     min_value: 5
-    max_value: 16
-    step: 1
+    max_value: 7
+    step: 2
     initial_value: 7
     optimistic: true
     restore_value: true

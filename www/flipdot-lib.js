@@ -41,8 +41,16 @@
 
   const narrow = (ch) => ".,:'".indexOf(ch) >= 0;
 
-  function glyphGeom(h, bold) {
+  // Nur zwei native Groessen: 5px (eigener Zeichensatz) und 7px (5x7-Font
+  // 1:1). Alles andere wird auf die naechste erlaubte Groesse geclampt,
+  // weil Skalierung auf der begrenzten Aufloesung unleserlich ist.
+  function clampH(h) {
     h = Math.max(2, Math.min(16, Math.round(h || 7)));
+    return h < 7 ? 5 : 7;
+  }
+
+  function glyphGeom(h, bold) {
+    h = clampH(h);
     return { h, w: Math.max(2, Math.round(5 * h / 7)), bold };
   }
 
@@ -56,12 +64,12 @@
     return { minC, inkW: maxC - minC + 1 };
   }
 
-  // ---- Kleinschrift: handgezeichnete 3px-Glyphen fuer Hoehe 5 und 6 ----
-  // Bit (2-c) = Spalte c. Der Box-Filter verwischt beim Verkleinern
-  // (7 -> 5/6 Zeilen verschmelzen Baelnde, z.B. wird aus "5" ein
-  // unleserliches Gebilde), deshalb ersetzen diese Tabellen den Filter.
-  // Kleinbuchstaben fehlen hier: ihre Koerper liegen im 5x7-Font erst ab
-  // Zeile 2, so dass der Ausschnitt-Boxfilter (unten) genuegt.
+  // ---- 5px-Zeichensatz: handgezeichnete 3px-Glyphen ----
+  // Bit (2-c) = Spalte c. Ziffern, Grossbuchstaben und Satzzeichen sind
+  // fuer die 5px-Hoehe neu gezeichnet (Skalierung aus 7px bleibt unleser-
+  // lich). Kleinbuchstaben und Uebrige werden stattdessen als exakter
+  // 1:1-Tintenausschnitt aus dem 5x7-Font uebernommen (ihre Koerper sind
+  // ohnehin nur 5 Zeilen hoch) - siehe glyphPlan.
   const SMALL5 = { "0":[7,5,5,5,7],"1":[1,3,1,1,1],"2":[7,1,6,4,7],"3":[7,1,6,1,7],
     "4":[5,5,7,1,1],"5":[7,4,7,1,7],"6":[7,4,7,5,7],"7":[7,1,2,2,2],"8":[7,5,7,5,7],
     "9":[7,5,7,1,7],"A":[7,5,7,5,5],"B":[6,5,6,5,6],"C":[7,4,4,4,7],"D":[6,5,5,5,6],
@@ -74,22 +82,6 @@
     "!":[2,2,2,0,2],"?":[7,1,2,0,2],"*":[0,5,2,5,0],'"':[2,2,0,0,0],"'":[2,2,0,0,0],
     "(":[1,2,2,2,1],")":[4,2,2,2,4],"[":[6,4,4,4,6],"]":[6,1,1,1,6],"<":[1,2,4,2,1],
     ">":[4,2,1,2,4],"=":[0,7,0,7,0],"|":[2,2,2,2,2],"~":[0,6,5,0,0] };
-  const SMALL6 = { "0":[7,5,5,5,5,7],"1":[1,3,1,1,1,1],"2":[7,1,6,2,4,7],"3":[7,1,6,1,6,7],
-    "4":[5,5,7,1,1,1],"5":[7,4,7,1,1,7],"6":[7,4,7,5,5,7],"7":[7,1,2,2,2,2],
-    "8":[7,5,7,5,5,7],"9":[7,5,7,1,1,7],"A":[7,5,7,5,5,5],"B":[6,5,6,5,5,6],
-    "C":[7,4,4,4,4,7],"D":[6,5,5,5,5,6],"E":[7,4,6,4,4,7],"F":[7,4,6,4,4,4],
-    "G":[7,4,5,5,5,7],"H":[5,5,7,5,5,5],"I":[7,2,2,2,2,7],"J":[1,1,1,1,5,7],
-    "K":[5,5,6,5,5,5],"L":[4,4,4,4,4,7],"M":[5,7,7,5,5,5],"N":[6,5,5,5,5,5],
-    "O":[7,5,5,5,5,7],"P":[7,5,7,4,4,4],"Q":[7,5,5,5,7,1],"R":[6,5,6,5,5,5],
-    "S":[7,4,7,1,1,7],"T":[7,2,2,2,2,2],"U":[5,5,5,5,5,7],"V":[5,5,5,5,5,2],
-    "W":[5,5,5,7,7,5],"X":[5,5,2,2,5,5],"Y":[5,5,2,2,2,2],"Z":[7,1,2,2,4,7],
-    ".":[0,0,0,0,0,2],",":[0,0,0,0,2,4],":":[0,2,2,0,2,2],"-":[0,0,0,6,0,0],
-    "+":[0,2,7,2,0,0],"_":[0,0,0,0,0,6],"/":[1,1,1,2,4,4],"%":[4,1,1,2,4,5],
-    "!":[2,2,2,2,0,2],"?":[7,1,6,2,0,2],"*":[0,5,2,5,0,0],'"':[2,2,0,0,0,0],
-    "'":[2,2,0,0,0,0],"(":[1,2,2,2,2,1],")":[4,2,2,2,2,4],"[":[6,4,4,4,4,6],
-    "]":[6,1,1,1,1,6],"<":[0,1,2,4,2,1],">":[0,4,2,1,2,4],"=":[0,7,0,7,0,0],
-    "|":[2,2,2,2,2,2],"~":[0,6,5,0,0,0] };
-
   function smallInk(rows) {
     let minC = 3, maxC = -1;
     for (let r = 0; r < rows.length; r++)
@@ -99,16 +91,17 @@
     return { minC, inkW: maxC - minC + 1 };
   }
 
-  // Render-Plan eines Zeichens bei Zielhoehe h.
-  // hand: fertige Kleinschrift-Tabelle (Hoehe 5/6).
-  // auto: Box-Filter ueber die Tinten-Zeilen first..last, gerendert ab
-  // Zeile outY0 - bei h<7 rueckt der Koerper kleinbuchstaben 1 Zeile tiefer.
+  // Render-Plan eines Zeichens (h ist bereits auf 5/7 geclampt).
+  // h=5: hand (SMALL5-Tabelle) oder one = exakter 1:1-Tintenausschnitt
+  //       aus dem 5x7-Glyphen (Kleinbuchstaben-Koerper sind bereits 5
+  //       Zeilen hoch; laengere Glyphen verlieren die aeusserste Reihe).
+  // h=7: 5x7-Glyph 1:1 (Box-Filter mit ganzzahligen Grenzen = exakt).
   // null: unbekanntes Zeichen / Leerzeichen -> Fallback-Breite.
   function glyphPlan(ch, h, full) {
     const g = FONT[ch];
     if (!g) return null;
-    if (h < 7) {
-      const rows = (h >= 6 ? SMALL6 : SMALL5)[ch];
+    if (h === 5) {
+      const rows = SMALL5[ch];
       if (rows) {
         const ink = smallInk(rows);
         if (!ink) return null;
@@ -116,7 +109,7 @@
       }
     }
     let first = 0, last = 6;
-    if (h < 7) {
+    if (h === 5) {
       first = 7; last = -1;
       for (let r = 0; r < 7; r++) {
         let has = false;
@@ -124,13 +117,29 @@
         if (has) { if (r < first) first = r; last = r; }
       }
       if (last < 0) return null;
+      const ink = glyphInk(g);
+      if (!ink) return null;
+      // Zeilenauswahl: exakte 1:1-Uebernahme, keine Skalierung.
+      // Laengere Glyphen (Ober-/Unterlaenger, i-Punkt) verlieren nur
+      // angrenzende Duplikat-Zeilen (Stamm-Wiederholungen) - der Rest
+      // bleibt pixelgenau erhalten. Unten ausgerichtet.
+      const srcRows = [];
+      for (let r = first; r <= last; r++) srcRows.push(r);
+      while (srcRows.length > 5) {
+        let di = -1;
+        for (let k = 1; k < srcRows.length; k++)
+          if (g[srcRows[k]] === g[srcRows[k - 1]]) { di = k; break; }
+        if (di >= 0) srcRows.splice(di, 1);
+        else srcRows.pop();
+      }
+      return { g, one: true, minC: ink.minC, gw: ink.inkW,
+        srcRows, outY0: 5 - srcRows.length, outH: srcRows.length };
     }
     const ink = glyphInk(g);
     if (!ink) return null;
-    const outY0 = h < 7 && first > 1 ? 1 : 0;
     return { g, minC: ink.minC, inkW: ink.inkW,
       gw: Math.max(1, Math.round(ink.inkW * full / 5)),
-      first, last, outY0, outH: h - outY0 };
+      first, last, outY0: 0, outH: h };
   }
 
   function planAdv(plan, full, bold) {
@@ -158,7 +167,7 @@
   }
 
   function textWidth(text, h, bold) {
-    h = Math.max(2, Math.min(16, Math.round(h || 7)));
+    h = clampH(h);
     const full = Math.max(2, Math.round(5 * h / 7));
     let w = 0;
     for (const ch of String(text)) w += planAdv(glyphPlan(ch, h, full), full, bold);
@@ -178,7 +187,7 @@
   // Zeichen exakt 1 px. invert: Block mit 1 px Rand um den Text.
   // h<7 nutzt handgezeichnete Kleinschrift bzw. Tinten-Ausschnitt (oben).
   function drawText(grid, cols, rows, text, ox, oy, h, invert, bold) {
-    h = Math.max(2, Math.min(16, Math.round(h || 7)));
+    h = clampH(h);
     const full = Math.max(2, Math.round(5 * h / 7));
     text = String(text);
     const plans = [];
@@ -201,6 +210,14 @@
               if ((p.hand[ty] >> (2 - (p.minC + tx))) & 1) {
                 fill(grid, cols, rows, cx + tx, oy + ty, !invert);
                 if (bold) fill(grid, cols, rows, cx + tx + 1, oy + ty, !invert);
+              }
+        } else if (p.one) {
+          // 1:1-Tintenausschnitt: keine Skalierung, kein Filter
+          for (let ty = 0; ty < p.outH; ty++)
+            for (let tx = 0; tx < p.gw; tx++)
+              if ((p.g[p.srcRows[ty]] >> (4 - (p.minC + tx))) & 1) {
+                fill(grid, cols, rows, cx + tx, oy + p.outY0 + ty, !invert);
+                if (bold) fill(grid, cols, rows, cx + tx + 1, oy + p.outY0 + ty, !invert);
               }
         } else {
           for (let ty = 0; ty < p.outH; ty++)

@@ -535,12 +535,14 @@ class FlipdotCard extends HTMLElement {
         scaleSel.appendChild(opt);
       });
     } else {
-      for (let hh = 5; hh <= 16; hh++) {
+      // Nur native Zeichensatz-Groessen: 5px und 7px (kein Skalieren)
+      const want = (el.s || 7) < 7 ? 5 : 7;
+      [5, 7].forEach((hh) => {
         const opt = document.createElement("option");
         opt.value = hh; opt.textContent = hh + "px";
-        if ((el.s || 7) === hh) opt.selected = true;
+        if (want === hh) opt.selected = true;
         scaleSel.appendChild(opt);
-      }
+      });
     }
     scaleSel.addEventListener("change", () => {
       el.s = Number(scaleSel.value);
