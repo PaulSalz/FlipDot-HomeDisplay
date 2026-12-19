@@ -31,6 +31,15 @@ class FlipdotCard extends HTMLElement {
       if (!el.s) el.s = el.t === "bmp" ? 1 : 7;
       delete el.tpl;
     });
+    // Migration: frueher separat gespeicherte gemalte Pixel (flipdot-paint)
+    // werden jetzt als eigenes "paint"-Element in der Elemente-Liste gefuehrt.
+    let oldPaint = null;
+    try { oldPaint = JSON.parse(localStorage.getItem("flipdot-paint")); } catch (err) { oldPaint = null; }
+    if (oldPaint && oldPaint.c === (this._cfg.cols || 28) && Array.isArray(oldPaint.hex) &&
+        !this._elements.some((e) => e.t === "paint")) {
+      this._elements.push({ t: "paint", x: 0, y: 0, hex: oldPaint.hex });
+      localStorage.removeItem("flipdot-paint");
+    }
     this._autoSend = localStorage.getItem("flipdot-autosend") === "1";
     this._autoInt = Number(localStorage.getItem("flipdot-autoint")) || 15;
     this._subs = [];
@@ -102,7 +111,7 @@ class FlipdotCard extends HTMLElement {
 .fd-ctlcol .fd-btn{width:100%;}
 .fd-ctlcol .fd-in,.fd-ctlcol .fd-sl{flex:1 1 auto;width:100%;}
 .fd-grid{display:grid;gap:2px;padding:10px;border-radius:12px;grid-template-columns:repeat(var(--fd-cols,28),auto);background:#0c0c0c;box-shadow:inset 0 1px 4px rgba(0,0,0,.6);}
-.fd-cell{width:18px;height:18px;border-radius:50%;background:rgba(255,230,0,.13);cursor:pointer;touch-action:none;}.fd-cell.on{background:#ffe600;box-shadow:0 0 7px rgba(255,230,0,.75);}.fd-flex{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;}.fd-btn{height:34px;padding:0 14px;border-radius:999px;border:none;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit;color:#1a1a1a;background:#ffe600;transition:filter .15s,transform .05s;}.fd-btn:hover{filter:brightness(1.12);}.fd-btn:active{transform:scale(.97);}.fd-btn.sec{background:rgba(255,230,0,.16);color:var(--primary-text-color,#fff);}.fd-btn.sec:hover{background:rgba(255,230,0,.3);}.fd-btn.act{background:rgba(255,230,0,.45);color:#1a1a1a;}.fd-in,.fd-tpl,.fd-sl{height:34px;padding:0 10px;font-size:13px;background:rgba(125,125,125,.24);border:1px solid rgba(125,125,125,.5);border-radius:8px;color:var(--primary-text-color,#fff);font-family:inherit;outline:none;flex:1;min-width:0;}.fd-tpl{height:auto;min-height:48px;padding:8px 10px;width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical;line-height:1.5;font-size:12.5px;}.fd-in:focus,.fd-tpl:focus,.fd-sl:focus{border-color:#ffe600;box-shadow:0 0 0 1px rgba(255,230,0,.35);background:rgba(125,125,125,.32);}.fd-in::placeholder,.fd-tpl::placeholder{color:rgba(155,163,175,.85);}.fd-num{width:54px;flex:0 0 auto;text-align:center;font-size:13px;}.fd-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}.fd-lbl{color:var(--secondary-text-color,#9ba3af);font-size:12.5px;}.fd-elem{border:1px solid rgba(125,125,125,.25);border-radius:12px;padding:8px;margin-top:8px;display:flex;flex-direction:column;gap:5px;}.fd-elem .fd-row{gap:5px;}.fd-x{font-size:12px;color:var(--secondary-text-color,#9ba3af);line-height:1.45;}.fd-chk{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--secondary-text-color,#9ba3af);}.fd-chk input{accent-color:#ffe600;}.fd-wrap{user-select:text;-webkit-user-select:text;}.fd-grid{user-select:none;-webkit-user-select:none;}`;
+.fd-cell{width:18px;height:18px;border-radius:50%;background:rgba(255,230,0,.13);cursor:pointer;touch-action:none;}.fd-cell.on{background:#ffe600;box-shadow:0 0 7px rgba(255,230,0,.75);}.fd-flex{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;}.fd-btn{height:34px;padding:0 14px;border-radius:999px;border:none;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit;color:#1a1a1a;background:#ffe600;transition:filter .15s,transform .05s;}.fd-btn:hover{filter:brightness(1.12);}.fd-btn:active{transform:scale(.97);}.fd-btn.sec{background:rgba(255,230,0,.16);color:var(--primary-text-color,#fff);}.fd-btn.sec:hover{background:rgba(255,230,0,.3);}.fd-btn.act{background:rgba(255,230,0,.45);color:#1a1a1a;}.fd-in,.fd-tpl,.fd-sl{height:34px;padding:0 10px;font-size:13px;background:rgba(125,125,125,.24);border:1px solid rgba(125,125,125,.5);border-radius:8px;color:var(--primary-text-color,#fff);font-family:inherit;outline:none;flex:1;min-width:0;}.fd-tpl{height:auto;min-height:48px;padding:8px 10px;width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical;line-height:1.5;font-size:12.5px;}.fd-in:focus,.fd-tpl:focus,.fd-sl:focus{border-color:#ffe600;box-shadow:0 0 0 1px rgba(255,230,0,.35);background:rgba(125,125,125,.32);}.fd-in::placeholder,.fd-tpl::placeholder{color:rgba(155,163,175,.85);}.fd-num{width:54px;flex:0 0 auto;text-align:center;font-size:13px;}.fd-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}.fd-lbl{color:var(--secondary-text-color,#9ba3af);font-size:12.5px;}.fd-elem{border:1px solid rgba(125,125,125,.25);border-radius:12px;padding:8px;margin-top:8px;display:flex;flex-direction:column;gap:5px;}.fd-elem .fd-row{gap:5px;}.fd-x{font-size:12px;color:var(--secondary-text-color,#9ba3af);line-height:1.45;}.fd-chk{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--secondary-text-color,#9ba3af);}.fd-chk input{accent-color:#ffe600;}.fd-elem{position:relative;}.fd-menu{position:absolute;right:8px;top:40px;z-index:30;display:none;flex-direction:column;gap:2px;min-width:170px;padding:5px;border:1px solid rgba(125,125,125,.5);border-radius:10px;background:var(--card-background-color,#1c1c1c);box-shadow:0 6px 18px rgba(0,0,0,.55);}.fd-mitem{display:block;width:100%;text-align:left;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12.5px;color:var(--primary-text-color,#fff);padding:7px 10px;border-radius:7px;}.fd-mitem:hover{background:rgba(255,230,0,.18);}.fd-mitem.danger{color:#ff9f9f;}.fd-mitem.danger:hover{background:rgba(255,60,60,.2);}.fd-wrap{user-select:text;-webkit-user-select:text;}.fd-grid{user-select:none;-webkit-user-select:none;}`;
     c.appendChild(css);
     const wrap = document.createElement("div");
     wrap.className = "fd-wrap";
@@ -173,21 +182,23 @@ class FlipdotCard extends HTMLElement {
     grid.className = "fd-grid";
     grid.style.setProperty("--fd-cols", this._cols);
     this._cells = [];
-    // Paint nur neu anlegen, wenn es nicht existiert oder falsche Groesse hat
-    // (sonst wuerde _render z.B. ein gerade geladenes Layout leeren)
-    if (!this._paint || this._paint.length !== this._rows ||
-        !this._paint[0] || this._paint[0].length !== this._cols) {
-      // Gemalte Pixel sind persistent (localStorage): Beim Neuaufbau des
-      // Rasters zuerst den gespeicherten Stand wiederherstellen, statt
-      // alles zu leeren - sonst verschwindet Gemaltes beim Reload.
-      const savedPaint = this._loadLS("flipdot-paint", null);
-      if (savedPaint && savedPaint.c === this._cols && savedPaint.r === this._rows &&
-          Array.isArray(savedPaint.hex)) {
-        this._paint = L.parseHex(savedPaint.hex, this._cols, this._rows);
+    // Gemalte Pixel leben als eigenes Element ("paint") in der Elemente-
+    // Liste: persistent, per X/Y verschiebbar, duplizierbar. Die letzte
+    // paint-Ebene ist das aktive Malziel. Bleibt dieselbe Ebene aktiv,
+    // wird das Live-Grid NICHT neu aus el.hex geparst - ungespeicherte
+    // Malstriche (Entprellung 400 ms) duerfen nicht verloren gehen.
+    const prevPaintEl = this._paintEl;
+    this._paintEl = null;
+    for (const pel of this._elements) if (pel.t === "paint") this._paintEl = pel;
+    if (this._paintEl) {
+      if (prevPaintEl === this._paintEl && this._paint && this._paint.length === this._rows &&
+          this._paint[0] && this._paint[0].length === this._cols) {
+        // Live-Grid behalten
       } else {
-        this._paint = [];
-        for (let y = 0; y < this._rows; y++) this._paint.push(new Array(this._cols).fill(false));
+        this._paint = L.parseHex(this._paintEl.hex || [], this._cols, this._rows);
       }
+    } else {
+      this._paint = null;
     }
     for (let y = 0; y < this._rows; y++) {
       for (let x = 0; x < this._cols; x++) {
@@ -230,6 +241,10 @@ class FlipdotCard extends HTMLElement {
     const stop = () => {
       this._painting = undefined;
       this._lastPaint = undefined;
+      if (this._paintElPending) {
+        this._paintElPending = false;
+        this._render();
+      }
     };
     grid.addEventListener("pointerup", stop);
     grid.addEventListener("pointerleave", stop);
@@ -250,22 +265,23 @@ class FlipdotCard extends HTMLElement {
     btnRow.className = "fd-flex";
     ctlCol.appendChild(btnRow);
     mkBtn(btnRow, "An Display senden", () => this._sendBitmap(), "");
-    mkBtn(btnRow, "Alles an", () => this._forEachPaint((x, y) => this._paint[y][x] = true));
+    mkBtn(btnRow, "Alles an", () => { this._ensurePaintEl(); this._forEachPaint((x, y) => this._paint[y][x] = true); });
     mkBtn(btnRow, "Alles aus", () => {
       // Aktuellen Zustand als 'Autosave' sichern, bevor alles geloescht wird
-      const hasPaint = this._paint.some((row) => row.some(Boolean));
+      const hasPaint = !!(this._paint && this._paint.some((row) => row.some(Boolean)));
       if (this._elements.length || hasPaint) {
         const layouts = this._loadLS("flipdot-layouts", {});
         layouts["Autosave"] = {
-          els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp })),
-          paint: L.hexRows(this._paint, this._cols, this._rows),
+          els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex })),
+          paint: this._paint ? L.hexRows(this._paint, this._cols, this._rows) : [],
         };
         this._saveLS("flipdot-layouts", layouts);
       }
       this._clearSubs();
       if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
       this._elements = [];
-      this._forEachPaint((x, y) => this._paint[y][x] = false);
+      this._paintEl = null;
+      this._paint = null;
       this._sendBitmap();
       this._render();
     });
@@ -281,6 +297,7 @@ class FlipdotCard extends HTMLElement {
     bmpName.placeholder = "Grafikname";
     bmpRow.appendChild(bmpName);
     bmpRow.insertBefore(mkBtn(bmpRow, "Als Grafik speichern", () => {
+      if (!this._paint) return; // nichts gemalt
       // Bounding-Box der gemalten Pixel ermitteln
       let minX = this._cols, minY = this._rows, maxX = -1, maxY = -1;
       for (let y = 0; y < this._rows; y++)
@@ -351,8 +368,8 @@ class FlipdotCard extends HTMLElement {
       const name = layName.value.trim() || laySel.value || ("Layout " + Date.now());
       const layouts = this._loadLS("flipdot-layouts", {});
       layouts[name] = {
-        els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp })),
-        paint: L.hexRows(this._paint, this._cols, this._rows),
+        els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex })),
+        paint: this._paint ? L.hexRows(this._paint, this._cols, this._rows) : [],
       };
       this._saveLS("flipdot-layouts", layouts);
       layName.value = name;
@@ -363,9 +380,11 @@ class FlipdotCard extends HTMLElement {
       const lay = layouts[laySel.value];
       if (!lay) return;
       this._elements = JSON.parse(JSON.stringify(lay.els));
-      this._paint = L.parseHex(lay.paint, this._cols, this._rows);
+      // Alte Layouts ohne paint-Element: separates paint-Feld uebernehmen
+      if (Array.isArray(lay.paint) && lay.paint.length &&
+          !this._elements.some((e) => e.t === "paint"))
+        this._elements.push({ t: "paint", x: 0, y: 0, hex: lay.paint });
       this._saveElements();
-      this._savePaintSoon();
       this._render();
     });
     mkBtn(layRow, "Löschen", () => {
@@ -505,7 +524,7 @@ class FlipdotCard extends HTMLElement {
     row1.className = "fd-row";
     const tag = document.createElement("span");
     tag.className = "fd-lbl";
-    tag.textContent = { text: "Text", tpl: "Vorlage", clock: "Uhr", bmp: "Grafik" }[el.t] || el.t;
+    tag.textContent = { text: "Text", tpl: "Vorlage", clock: "Uhr", bmp: "Grafik", paint: "Gemalt" }[el.t] || el.t;
     row1.appendChild(tag);
     const mkLbl = (t) => {
       const l = document.createElement("span");
@@ -517,6 +536,8 @@ class FlipdotCard extends HTMLElement {
     mkLbl("Y:");
     row1.appendChild(this._num(el.y, (v) => { el.y = v; this._saveElements(); this._redrawGrid(); }));
     const isBmp = el.t === "bmp";
+    const isPaint = el.t === "paint";
+    if (!isPaint) {
     mkLbl(isBmp ? "Größe:" : "Höhe:");
     const scaleSel = document.createElement("select");
     scaleSel.className = "fd-sl";
@@ -543,7 +564,8 @@ class FlipdotCard extends HTMLElement {
       this._saveElements(); this._redrawGrid();
     });
     row1.appendChild(scaleSel);
-    if (!isBmp) {
+    }
+    if (!isBmp && !isPaint) {
       const bchk = document.createElement("label");
       bchk.className = "fd-chk";
       const bcb = document.createElement("input");
@@ -566,23 +588,68 @@ class FlipdotCard extends HTMLElement {
       el.inv = cb.checked;
       this._saveElements(); this._redrawGrid();
     });
+    if (!isPaint) {
     chk.appendChild(cb);
     chk.appendChild(document.createTextNode("Inv"));
     row1.appendChild(chk);
-    const del = document.createElement("button");
-    del.className = "fd-btn sec";
-    del.style.marginLeft = "auto";
-    del.textContent = "✕";
-    del.title = "Element löschen";
-    del.addEventListener("click", () => {
+    }
+    // 3-Punkte-Menue: Duplizieren / Auf Standard / Loeschen
+    const menuBtn = document.createElement("button");
+    menuBtn.className = "fd-btn sec";
+    menuBtn.style.marginLeft = "auto";
+    menuBtn.textContent = "⋮";
+    menuBtn.title = "Element-Menü";
+    const menu = document.createElement("div");
+    menu.className = "fd-menu";
+    const mkItem = (label, fn, cls) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "fd-mitem" + (cls ? " " + cls : "");
+      b.textContent = label;
+      b.addEventListener("click", () => { menu.style.display = "none"; fn(); });
+      menu.appendChild(b);
+    };
+    mkItem("Duplizieren", () => {
+      const copy = { t: el.t, x: el.x, y: el.y, s: el.s, inv: el.inv, bold: el.bold,
+                     text: el.text, fmt: el.fmt, bmp: el.bmp, hex: el.hex };
+      if (el.t === "tpl") copy.result = el.result;
+      copy.x = Math.min((el.x || 0) + 2, this._cols - 1);
+      copy.y = Math.min((el.y || 0) + 2, this._rows - 1);
+      this._elements.splice(idx + 1, 0, copy);
+      this._saveElements();
+      this._render();
+    });
+    mkItem("Auf Standard zurücksetzen", () => {
+      this._elements[idx] = this._elemDefault(el.t);
+      this._saveElements();
+      this._render();
+    });
+    mkItem("Löschen", () => {
       this._elements.splice(idx, 1);
       this._saveElements();
       this._clearSubs();
       if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
       this._render();
+    }, "danger");
+    menuBtn.addEventListener("click", () => {
+      const open = menu.style.display !== "flex";
+      if (this._openMenu && this._openMenu !== menu) this._openMenu.style.display = "none";
+      menu.style.display = open ? "flex" : "none";
+      this._openMenu = open ? menu : null;
+      if (open) {
+        const close = (ev) => {
+          if (!menu.contains(ev.target) && ev.target !== menuBtn) {
+            menu.style.display = "none";
+            this._openMenu = null;
+            document.removeEventListener("pointerdown", close);
+          }
+        };
+        document.addEventListener("pointerdown", close);
+      }
     });
-    row1.appendChild(del);
+    row1.appendChild(menuBtn);
     box.appendChild(row1);
+    box.appendChild(menu);
 
     if (el.t === "text" || el.t === "tpl") {
       const f = document.createElement(el.t === "tpl" ? "textarea" : "input");
@@ -646,6 +713,11 @@ class FlipdotCard extends HTMLElement {
     else if (el.t === "bmp") {
       const s = window.FLIPDOT_LIB.bmpSize(el.bmp, el.s || 1);
       prev.textContent = "→ " + el.bmp + (s ? " (" + s.w + "×" + s.h + ")" : "");
+    } else if (el.t === "paint") {
+      const g = window.FLIPDOT_LIB.parseHex(el.hex || [], 28, 16);
+      let n = 0;
+      g.forEach((r) => r.forEach((px) => { if (px) n++; }));
+      prev.textContent = "→ " + n + " Pixel (Position " + (el.x || 0) + "," + (el.y || 0) + ")";
     }
   }
 
@@ -658,7 +730,12 @@ class FlipdotCard extends HTMLElement {
     return n;
   }
 
-  _saveElements() { this._saveLS("flipdot-elements", this._elements); }
+  _saveElements() {
+    this._saveLS("flipdot-elements", this._elements.map((e) => ({
+      t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold,
+      text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex,
+    })));
+  }
 
   _subscribeTemplates() {
     this._clearSubs();
@@ -714,8 +791,26 @@ class FlipdotCard extends HTMLElement {
       else if (el.t === "clock") L.drawText(g, this._cols, this._rows,
         L.formatClock(el.fmt), el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "bmp") L.drawBmp(g, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
+      else if (el.t === "paint") this._blitPaint(g, el, L);
     });
     return g;
+  }
+
+  // Paint-Ebene: lokale Pixelmatrix an (x, y) in das Gesamtgrid blitten.
+  // Die aktive Ebene nutzt das Live-Grid, duplizierte ihren gespeicherten Satz.
+  _blitPaint(g, el, L) {
+    const src = (el === this._paintEl && this._paint) ? this._paint
+      : L.parseHex(el.hex || [], this._cols, this._rows);
+    const ox = el.x || 0, oy = el.y || 0;
+    for (let y = 0; y < this._rows; y++) {
+      const gy = oy + y;
+      if (gy < 0 || gy >= this._rows) continue;
+      for (let x = 0; x < this._cols; x++) {
+        const gx = ox + x;
+        if (gx < 0 || gx >= this._cols) continue;
+        if (src[y][x]) g[gy][gx] = true;
+      }
+    }
   }
 
   _redrawGrid() {
@@ -725,31 +820,66 @@ class FlipdotCard extends HTMLElement {
     for (let y = 0; y < this._rows; y++)
       for (let x = 0; x < this._cols; x++) {
         const cell = this._cells[y * this._cols + x];
-        cell.classList.toggle("on", !!(this._paint[y][x] || this._elemOn[y][x]));
-        cell.dataset.p = this._paint[y][x] ? "1" : "0";
+        cell.classList.toggle("on", !!this._elemOn[y][x]);
+        cell.dataset.p = (this._paint && this._paint[y] && this._paint[y][x]) ? "1" : "0";
       }
   }
 
-  // Gemalte Pixel persistent ablegen (entprellt): ueberleben einen Reload
-  // des Dashboards. Wird bei jeder Mal-Aenderung und beim Laden eines
-  // Layouts aufgerufen.
+  // Aktive Paint-Ebene sicherstellen (bei erstem Malstreich anlegen).
+  _ensurePaintEl() {
+    if (this._paintEl) return this._paintEl;
+    const empty = [];
+    for (let y = 0; y < this._rows; y++) empty.push(new Array(this._cols).fill(false));
+    const L = window.FLIPDOT_LIB;
+    const el = { t: "paint", x: 0, y: 0, hex: L.hexRows(empty, this._cols, this._rows) };
+    this._elements.push(el);
+    this._paintEl = el;
+    this._paint = empty;
+    this._saveElements();
+    this._paintElPending = true;  // UI (Elementliste) nach pointerup neu aufbauen
+    return el;
+  }
+
+  // Gemalte Pixel persistent ablegen (entprellt): die aktive Ebene schreibt
+  // ihren Satz zurueck in das Element (Elemente sind persistent).
   _savePaintSoon() {
     if (this._paintTimer) clearTimeout(this._paintTimer);
     this._paintTimer = setTimeout(() => {
       this._paintTimer = null;
       const L = window.FLIPDOT_LIB;
-      if (L && this._paint && this._paint.length === this._rows && this._paint[0] &&
-          this._paint[0].length === this._cols)
-        this._saveLS("flipdot-paint", {
-          c: this._cols, r: this._rows,
-          hex: L.hexRows(this._paint, this._cols, this._rows),
-        });
+      if (!L || !this._paintEl || !this._paint || this._paint.length !== this._rows) return;
+      this._paintEl.hex = L.hexRows(this._paint, this._cols, this._rows);
+      this._saveElements();
+      if (this._paintEl._prevEl) this._updatePreviewText(this._paintEl, this._paintEl._prevEl);
     }, 400);
+  }
+
+  // Standard-Element je Typ (Menue: "Auf Standard zuruecksetzen")
+  _elemDefault(type) {
+    const L = window.FLIPDOT_LIB;
+    switch (type) {
+      case "text": return { t: "text", x: 0, y: 0, s: 7, inv: false, bold: false, text: "Text" };
+      case "tpl": return { t: "tpl", x: 0, y: 4, s: 7, inv: false, bold: false,
+                           text: "{{ now().strftime('%H:%M') }}" };
+      case "clock": return { t: "clock", x: 0, y: 5, s: 7, inv: false, bold: false, fmt: "%H:%M" };
+      case "bmp": return { t: "bmp", x: 0, y: 0, s: 1, inv: false, bmp: Object.keys(L.BITMAPS)[0] };
+      case "paint": {
+        const empty = [];
+        for (let y = 0; y < this._rows; y++) empty.push(new Array(this._cols).fill(false));
+        return { t: "paint", x: 0, y: 0, hex: L.hexRows(empty, this._cols, this._rows) };
+      }
+      default: return { t: type, x: 0, y: 0, s: 7, inv: false, bold: false };
+    }
   }
 
   _applyPaint(cell) {
     const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
-    this._paint[y][x] = this._painting;
+    this._ensurePaintEl();
+    const el = this._paintEl;
+    const lx = x - (el.x || 0), ly = y - (el.y || 0);
+    // Ausserhalb der (verschobenen) Ebene wird nicht gemalt.
+    if (lx < 0 || ly < 0 || lx >= this._cols || ly >= this._rows) return;
+    this._paint[ly][lx] = this._painting;
     cell.dataset.p = this._painting ? "1" : "0";
     cell.classList.toggle("on", !!(this._painting || this._elemOn[y][x]));
     this._savePaintSoon();
@@ -784,6 +914,7 @@ class FlipdotCard extends HTMLElement {
   }
 
   _forEachPaint(fn) {
+    if (!this._paint) return;
     for (let y = 0; y < this._rows; y++)
       for (let x = 0; x < this._cols; x++) fn(x, y);
     this._redrawGrid();
@@ -793,14 +924,7 @@ class FlipdotCard extends HTMLElement {
   _sendBitmap() {
     const L = window.FLIPDOT_LIB;
     this._syncClockCfg();
-    const base = this._elemGrid(true);  // ohne Uhr-Pixel: die zeichnet der ESP selbst
-    const grid = [];
-    for (let y = 0; y < this._rows; y++) {
-      const row = new Array(this._cols);
-      for (let x = 0; x < this._cols; x++)
-        row[x] = !!(this._paint[y][x] || base[y][x]);
-      grid.push(row);
-    }
+    const grid = this._elemGrid(true);  // ohne Uhr-Pixel: die zeichnet der ESP selbst
     this._lastSend = Date.now();
     this.hass.callService("esphome", this._cfg.draw_service, {
       rows: L.hexRows(grid, this._cols, this._rows),
