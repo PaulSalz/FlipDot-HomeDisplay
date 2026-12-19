@@ -2,14 +2,14 @@ substitutions:
   name: esp-flip-klein
   friendly_name: Flip Klein
   # ---------------- Display-Konfiguration: NUR HIER anpassen ----------------
-  disp_width: "28"          # Pixelbreite (Framebuffer/Daten)
-  disp_height: "16"         # Pixelhoehe
-  disp_header_width: "28"   # Protokoll-Header (0xD0), bei Mobitec oft == Breite
-  disp_header_height: "16" # Protokoll-Header (0xD1)
+  disp_width: "28"           # Pixelbreite (Framebuffer/Daten)
+  disp_height: "16"          # Pixelhoehe
+  disp_header_width: "28"    # Protokoll-Header (0xD0)
+  disp_header_height: "16"   # Protokoll-Header (0xD1)
   disp_address: "0x06"       # RS485-Adresse des Displays
-  disp_baud: "4800"         # Baudrate (Mobitec i.d.R. fest 4800)
-  disp_tx_pin: GPIO21       # TX-Pin zum RS485-Wandler
-  disp_update_interval: 5s  # Takt des Display-Lambdas
+  disp_baud: "4800"          # Baudrate (Mobitec i.d.R. fest 4800)
+  disp_tx_pin: GPIO21        # TX-Pin zum RS485-Wandler
+  disp_update_interval: 5s   # Takt des Display-Lambdas
   # ---------------- Peripherie ----------------
   led_pin: GPIO18
 
@@ -19,47 +19,55 @@ esphome:
 
 api:
   encryption:
-    key: !secret api_key
+    key: "ET5tnK2/MkzpDO79OkOznzgUTS2MC/NnCfSaGSuFG74="
   actions:
     # Bitmap vom Dashboard: rows = Hex-Strings je Zeile (32 Bit, Bit 31 = Spalte 0)
+    # Das empfangene Bild wird zusaetzlich als "Basis" gespeichert: die auf dem
+    # ESP gerenderte Uhr stellt es jede Sekunde wieder her und zeichnet obendrauf.
     - action: draw_bitmap
       variables:
         rows: string[]
       then:
         - lambda: |-
             auto *d = id(flip_display);
-            for (int y = 0; y < ${disp_height}; y++)
-              for (int x = 0; x < ${disp_width}; x++)
-                d->draw_pixel_at(x, y, COLOR_OFF);
-            for (int y = 0; y < (int) rows.size() && y < ${disp_height}; y++) {
-              const uint32_t v = (uint32_t) strtoul(rows[y].c_str(), nullptr, 16);
-              for (int x = 0; x < ${disp_width}; x++)
-                if (v & (0x80000000 >> x))
+            const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
+            id(base_bits).assign(need, 0);
+            for (int y = 0; y < ${disp_height}; y++) {
+              uint32_t v = 0;
+              if (y < (int) rows.size())
+                v = (uint32_t) strtoul(rows[y].c_str(), nullptr, 16);
+              for (int x = 0; x < ${disp_width}; x++) {
+                const size_t idx = (size_t) y * ${disp_width} + x;
+                if (v & (0x80000000 >> x)) {
                   d->draw_pixel_at(x, y, COLOR_ON);
+                  id(base_bits)[idx >> 3] |= (uint8_t) (1u << (idx & 7u));
+                } else {
+                  d->draw_pixel_at(x, y, COLOR_OFF);
+                }
+              }
             }
-            // Empfangenes Bild als Basis sichern: die Uhr (falls aktiv)
-            // stellt es jede Sekunde wieder her und zeichnet sich obendrauf.
-            d->snapshot_base();
             d->send_bitmap();
             id(bitmap_active) = true;
-            if (id(clock_on).state)
+            if (id(clock_on).state) {
+              id(clock_last) = "";  // Dedup zuruecksetzen -> Uhr sofort neu zeichnen
               id(script_refresh_clock).execute();
+            }
     - action: clear_bitmap
       then:
         - lambda: |-
             id(bitmap_active) = false;
+            const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
+            id(base_bits).assign(need, 0);
             id(flip_display).clear_display();
-            // Basis auch loeschen, sonst wuerde die Uhr das alte Bild wiederherstellen
-            id(flip_display).snapshot_base();
+            if (id(clock_on).state) {
+              id(clock_last) = "";
+              id(script_refresh_clock).execute();
+            }
 
 external_components:
   - source:
       type: local
-      path: ../components
-    components: [mobitec]
-  # Alternativ direkt aus dem Repo (pinn den Ref fuer reproduzierbare Builds):
-  # - source: github://PaulSalz/FlipDot-HomeDisplay@main
-  #   components: [mobitec]
+      path: components
 
 esp32:
   framework:
@@ -75,6 +83,7 @@ wifi:
 ota:
   - platform: esphome
 
+# RS485-Bus zum Mobitec-Flipdot
 uart:
   id: flip_uart
   tx_pin:
@@ -82,20 +91,18 @@ uart:
   baud_rate: ${disp_baud}
   tx_buffer_size: 1024B
 
-font:
-  - id: small_font
-    file: gfonts://Silkscreen
-    size: 8
+# Zeitquelle fuer die auf dem ESP gerenderte Uhr (sekundengenau,
+# ohne Home-Assistant-Roundtrip)
+time:
+  - platform: sntp
+    id: flip_time
+    timezone: Europe/Berlin
 
 globals:
   - id: bitmap_active
     type: bool
     restore_value: false
     initial_value: "false"
-  - id: font_code
-    type: int
-    restore_value: true
-    initial_value: "0x60"
   - id: blink_on
     type: bool
     restore_value: false
@@ -104,16 +111,14 @@ globals:
     type: std::string
     restore_value: false
     initial_value: ""
-
-# Zeitquelle fuer die auf dem ESP gerenderte Uhr (sekundengenau,
-# RS485-Update ohne Home-Assistant-Roundtrip)
-time:
-  - platform: sntp
-    id: flip_time
-    timezone: Europe/Berlin
+  # Basis-Bild (letzte via draw_bitmap empfangene Bitmap)
+  - id: base_bits
+    type: std::vector<uint8_t>
+    restore_value: false
+    initial_value: "std::vector<uint8_t>(((size_t) ${disp_width} * ${disp_height} + 7) / 8, 0)"
 
 # Uhr-Bild neu aufbauen: Basis wiederherstellen, Uhr-Text zeichnen, senden.
-# Wird sekuendlich und bei jeder Konfig-Aenderung aufgerufen (dedup siehe Lambda).
+# Der 5x7-Font samt Box-Filter-Skalierung ist identisch zur Dashboard-Vorschau.
 script:
   - id: script_refresh_clock
     then:
@@ -145,53 +150,235 @@ script:
             return;  // Bitmap unveraendert -> nichts senden
           id(clock_last) = fmt;
           auto *d = id(flip_display);
-          d->restore_base();
-          d->draw_text_px((int) id(clock_x).state, (int) id(clock_y).state,
-                          (int) id(clock_size).state, id(clock_inv).state, id(clock_bold).state, fmt);
+          const int W = ${disp_width}, H = ${disp_height};
+          const size_t need = ((size_t) W * H + 7) / 8;
+          if (id(base_bits).size() != need)
+            id(base_bits).assign(need, 0);
+          // 1) Basis wiederherstellen
+          for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+              const size_t idx = (size_t) y * W + x;
+              d->draw_pixel_at(x, y,
+                  (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
+            }
+          // 2) Flipdot-Font (identisch zur Dashboard-Vorschau).
+          // Nur zwei native Groessen: 5px (eigener Zeichensatz) und 7px
+          // (5x7-Font 1:1) - Skalieren ist auf 28x16 unleserlich.
+          //   5px: SM5 = handgezeichnete Ziffern/Grossbuchstaben/Satzzeichen;
+          //        alles andere = exakter 1:1-Tintenausschnitt aus dem 5x7-
+          //        Glyphen, laengere Glyphen verlieren nur angrenzende
+          //        Duplikat-Zeilen (Stamm-Wiederholungen)
+          //   7px: 5x7-Glyph 1:1 (Box-Filter mit ganzzahligen Grenzen = exakt)
+          // Tabellenformat: je Glyph 2 Hex Zeichen-Byte + 2 Hex Zeilenzahl
+          // + je Zeile 2 Hex (5x7: Bit 4-c = Spalte c; 3px: Bit 2-c).
+          static const char *GDS =
+            "30070E11131519110E3107040C040404040E32070E11010204081F33071F02040201110E340702060A121F0202"
+            "35071F101E0101110E36070608101E11110E37071F01020408080838070E11110E11110E39070E11110F01020C"
+            "41070E11111F11111142071E11111E11111E43070E11101010110E44071C12111111121C45071F10101E10101F"
+            "46071F10101E10101047070E11101711110F48071111111F11111149070E04040404040E4A070702010111110E"
+            "4B07111214181412114C071010101010101F4D07111B15151111114E07111915131111114F070E11111111110E"
+            "50071E11111E10101051070E11111115120D52071E11111E14121153070F10100E01011E54071F040404040404"
+            "55071111111111110E560711111111110A04570711111115151B11580711110A040A1111590711110A04040404"
+            "5A071F01020408101F610700000E010F110F620710101E1111111E630700000F1010100F640701010F1111110F"
+            "650700000E111F100E660706081E080808086707000F11110F011E680710101E11111111690704000404040404"
+            "6A070100010101110E6B07101012141814126C070E04040404040E6D0700001A151515156E0700001E11111111"
+            "6F0700000E1111110E7007001E11111E10107107000F11110F0101720700001619101010730700000F100E011E"
+            "740704040E0404040275070000111111110F760700001111110A0477070000111515150A78070000110A040A11"
+            "7907001111110F011E7A0700001F0204081F2007000000000000002E0700000000000C0C2C07000000000C0408"
+            "3A07000C0C000C0C002D070000001F0000002B070004041F0404005F070000000000001F2F0700010204081000"
+            "2507191A0204080B132107040404040400043F070E1101020400042A0700150E040E150022070A0A0000000000"
+            "2707040400000000002807020408080804022907080402020204085B070E08080808080E5D070E02020202020E"
+            "3C07020408100804023E07080402010204083D0700001F001F00007C07040404040404047E0700081502000000";
+          static const char *SM5D =
+            "300507050505073105010301010132050701060407330507010701073405050507010135050704070107360507"
+            "040705073705070102020238050705070507390507050701074105070507050542050605060506430507040404"
+            "074405060505050645050704060407460507040604044705070405050748050505070505490507020202074A05"
+            "01010105074B0505050605054C0504040404074D0505070505054E0506050505054F0507050505075005070507"
+            "040451050705050701520506050605055305070407010754050702020202550505050505075605050505050257"
+            "05050505070558050505020505590505050202025A0507010204072E0500000000022C0500000002043A050002"
+            "0002002D0500000600002B0500020702005F0500000000062F0501010204042505040102040521050202020002"
+            "3F0507010200022A050005020500220502020000002705020200000028050102020201290504020202045B0506"
+            "040404065D0506010101063C0501020402013E0504020102043D0500070007007C050202020202740502070202027E0500060500"
+            "00";
+          static uint8_t GT[85][10];
+          static uint8_t S5T[85][10];
+          static bool gt_init = false;
+          if (!gt_init) {
+            const auto parse_tab = [](const char *src, uint8_t dst[][10]) {
+              int off = 0, i = 0;
+              while (src[off] != 0 && i < 85) {
+                dst[i][0] = (uint8_t) strtoul(std::string(src + off, 2).c_str(), nullptr, 16); off += 2;
+                const uint8_t n = (uint8_t) strtoul(std::string(src + off, 2).c_str(), nullptr, 16); off += 2;
+                dst[i][1] = n;
+                for (int r = 0; r < n && r < 8; r++) {
+                  dst[i][2 + r] = (uint8_t) strtoul(std::string(src + off, 2).c_str(), nullptr, 16); off += 2;
+                }
+                i++;
+              }
+            };
+            parse_tab(GDS, GT);
+            parse_tab(SM5D, S5T);
+            gt_init = true;
+          }
+          int h = (int) std::lround((double) id(clock_size).state);
+          h = std::max(2, std::min(16, h));
+          h = h < 7 ? 5 : 7;
+          const int full = std::max(2, (int) std::lround(5.0 * h / 7));
+          const bool inv = id(clock_inv).state;
+          const bool bold = id(clock_bold).state;
+          const int ox = (int) id(clock_x).state, oy = (int) id(clock_y).state;
+          const auto find_tab = [](uint8_t t[][10], char ch) -> const uint8_t * {
+            for (int i = 0; i < 85; i++)
+              if ((char) t[i][0] == ch && t[i][1] > 0) return t[i];
+            return nullptr;
+          };
+          // Tinten-Spalten eines 5x7-Glyphen (Bit 4-c = Spalte c)
+          const auto ink5 = [](const uint8_t *g, int &min_c, int &ink_w) -> bool {
+            min_c = 5; int max_c = -1;
+            for (int r = 0; r < 7; r++)
+              for (int b = 0; b < 5; b++)
+                if ((g[r] >> (4 - b)) & 1) { if (b < min_c) min_c = b; if (b > max_c) max_c = b; }
+            if (max_c < 0) return false;
+            ink_w = max_c - min_c + 1;
+            return true;
+          };
+          // Tinten-Spalten eines 3px-Hand-Glyphen (Bit 2-c = Spalte c)
+          const auto ink3 = [](const uint8_t *rows, int n, int &min_c, int &ink_w) -> bool {
+            min_c = 3; int max_c = -1;
+            for (int r = 0; r < n; r++)
+              for (int b = 0; b < 3; b++)
+                if ((rows[r] >> (2 - b)) & 1) { if (b < min_c) min_c = b; if (b > max_c) max_c = b; }
+            if (max_c < 0) return false;
+            ink_w = max_c - min_c + 1;
+            return true;
+          };
+          struct Plan { bool ok = false, hand = false, one = false; const uint8_t *rows = nullptr; int n = 0, minc = 0, gw = 0;
+                        const uint8_t *g = nullptr; int inkw = 0, first = 0, last = 0, outy = 0, outh = 0;
+                        int srcrows[5]; };
+          const auto plan = [&](char ch) -> Plan {
+            Plan p;
+            const uint8_t *e = find_tab(GT, ch);
+            if (!e) return p;
+            const uint8_t *g = e + 2;
+            if (h == 5) {
+              const uint8_t *t = find_tab(S5T, ch);
+              if (t) {
+                int mc, iw;
+                if (ink3(t + 2, t[1], mc, iw)) {
+                  p.ok = true; p.hand = true; p.rows = t + 2; p.n = t[1];
+                  p.minc = mc; p.gw = iw;
+                }
+                return p;
+              }
+            }
+            int first = 0, last = 6;
+            if (h == 5) {
+              first = 7; last = -1;
+              for (int r = 0; r < 7; r++) {
+                bool has = false;
+                for (int b = 0; b < 5; b++) if ((g[r] >> (4 - b)) & 1) { has = true; break; }
+                if (has) { if (r < first) first = r; last = r; }
+              }
+              if (last < 0) return p;
+              int mc, iw;
+              if (!ink5(g, mc, iw)) return p;
+              // 1:1-Zeilauswahl: nur angrenzende Duplikat-Zeilen entfernen
+              int cnt = 0;
+              for (int r = first; r <= last; r++) p.srcrows[cnt++] = r;
+              while (cnt > 5) {
+                int di = -1;
+                for (int k = 1; k < cnt; k++)
+                  if (g[p.srcrows[k]] == g[p.srcrows[k - 1]]) { di = k; break; }
+                if (di >= 0) { for (int k2 = di; k2 + 1 < cnt; k2++) p.srcrows[k2] = p.srcrows[k2 + 1]; cnt--; }
+                else cnt--;
+              }
+              p.ok = true; p.one = true; p.g = g; p.minc = mc; p.gw = iw;
+              p.outy = 5 - cnt; p.outh = cnt;
+              return p;
+            }
+            int mc, iw;
+            if (!ink5(g, mc, iw)) return p;
+            p.ok = true; p.g = g; p.minc = mc; p.inkw = iw;
+            p.gw = std::max(1, (int) std::lround((double) iw * full / 5));
+            p.first = first; p.last = last; p.outy = 0; p.outh = h;
+            return p;
+          };
+          const auto adv = [&](const Plan &p) -> int {
+            return p.ok ? p.gw + (bold ? 1 : 0) + 1 : std::max(2, (int) std::lround((double) full * 0.5)) + 1;
+          };
+          // Box-Filter-Pixel nur fuer h=7 (Grenzen ganzzahlig => exakt 1:1)
+          const auto px = [](const Plan &p, int tx, int ty) -> bool {
+            const double span = p.last + 1 - p.first;
+            const double y0 = p.first + (double) ty * span / p.outh;
+            const double y1 = p.first + (double) (ty + 1) * span / p.outh;
+            const double x0 = p.minc + (double) tx * p.inkw / p.gw;
+            const double x1 = p.minc + (double) (tx + 1) * p.inkw / p.gw;
+            double sum = 0, area = 0;
+            for (int sy = (int) floor(y0); (double) sy < y1; sy++) {
+              if (sy < p.first || sy > p.last) continue;
+              const double ry = std::min(y1, (double) sy + 1) - std::max(y0, (double) sy);
+              for (int sx = (int) floor(x0); (double) sx < ceil(x1) && (double) sx <= x0 + p.inkw; sx++) {
+                if (sx < 0 || sx > 4) continue;
+                const double rx = std::min(x1, (double) sx + 1) - std::max(x0, (double) sx);
+                if (rx <= 0) continue;
+                sum += ry * rx * (double) ((p.g[sy] >> (4 - sx)) & 1);
+                area += ry * rx;
+              }
+            }
+            return area > 0 && (sum / area) >= 0.45;
+          };
+          std::vector<Plan> plans;
+          std::vector<int> advs;
+          int total = 0;
+          for (char ch : fmt) {
+            const Plan p = plan(ch);
+            const int a = adv(p);
+            plans.push_back(p); advs.push_back(a); total += a;
+          }
+          if (!fmt.empty()) total -= 1;
+          const auto fill_px = [&](int x, int y, bool on) {
+            if (x >= 0 && x < W && y >= 0 && y < H)
+              d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
+          };
+          if (inv)
+            for (int yy = oy - 1; yy < oy - 1 + h + 2; yy++)
+              for (int xx = ox - 1; xx < ox - 1 + total + 2; xx++)
+                fill_px(xx, yy, true);
+          int cx = ox;
+          for (size_t i = 0; i < fmt.size(); i++) {
+            const Plan &p = plans[i];
+            if (p.ok) {
+              if (p.hand) {
+                const int gh = std::min(h, p.n);
+                for (int ty = 0; ty < gh; ty++)
+                  for (int tx = 0; tx < p.gw; tx++)
+                    if ((p.rows[ty] >> (2 - (p.minc + tx))) & 1) {
+                      fill_px(cx + tx, oy + ty, !inv);
+                      if (bold) fill_px(cx + tx + 1, oy + ty, !inv);
+                    }
+              } else if (p.one) {
+                // 1:1-Tintenausschnitt: keine Skalierung, kein Filter
+                for (int ty = 0; ty < p.outh; ty++)
+                  for (int tx = 0; tx < p.gw; tx++)
+                    if ((p.g[p.srcrows[ty]] >> (4 - (p.minc + tx))) & 1) {
+                      fill_px(cx + tx, oy + p.outy + ty, !inv);
+                      if (bold) fill_px(cx + tx + 1, oy + p.outy + ty, !inv);
+                    }
+              } else {
+                for (int ty = 0; ty < p.outh; ty++)
+                  for (int tx = 0; tx < p.gw; tx++)
+                    if (px(p, tx, ty)) {
+                      fill_px(cx + tx, oy + p.outy + ty, !inv);
+                      if (bold) fill_px(cx + tx + 1, oy + p.outy + ty, !inv);
+                    }
+              }
+            }
+            cx += advs[i];
+            if (cx >= W + full) break;
+          }
           d->send_bitmap();
 
 text:
-  - platform: template
-    id: display_text
-    name: Display Text
-    mode: text
-    max_length: 40
-    optimistic: true
-    initial_value: "AB"
-    on_value:
-      then:
-        - lambda: |-
-            id(bitmap_active) = false;
-            id(blink_on) = false;
-            id(display_blink).publish_state(false);
-            id(flip_display).update();
-
-  - platform: template
-    id: display_text_px
-    name: Display Text Pixel
-    mode: text
-    max_length: 12
-    optimistic: true
-    on_value:
-      then:
-        - lambda: |-
-            auto *d = id(flip_display);
-            const std::string text = id(display_text_px).state;
-            if (text.empty()) {
-              id(bitmap_active) = false;
-              id(flip_display).update();
-              return;
-            }
-            for (int y = 0; y < ${disp_height}; y++)
-              for (int x = 0; x < ${disp_width}; x++)
-                d->draw_pixel_at(x, y, COLOR_OFF);
-            d->print(0, 0, id(small_font), TextAlign::TOP_LEFT, text.c_str());
-            d->snapshot_base();
-            d->send_bitmap();
-            id(bitmap_active) = true;
-            if (id(clock_on).state)
-              id(script_refresh_clock).execute();
-
   # Uhr-Format, gerendert wird auf dem ESP (siehe script_refresh_clock)
   - platform: template
     id: clock_fmt
@@ -203,12 +390,12 @@ text:
     initial_value: "%H:%M"
     on_value:
       then:
-        - lambda: id(clock_last) = "";  # Dedup zuruecksetzen -> sofort neu zeichnen
+        - lambda: id(clock_last) = "";
         - script.execute: script_refresh_clock
 
 text_sensor:
-  # Groesse des Displays als Status (z. B. "28x16") – die Lovelace-Karte
-  # liest diese Entity und baut ihr Pixel-Grid automatisch passend.
+  # Groesse des Displays als Status ("28x16") - die Lovelace-Karte liest
+  # diese Entity und baut ihr Pixel-Grid automatisch passend.
   - platform: template
     name: Display Info
     id: display_info
@@ -248,8 +435,8 @@ number:
     name: Clock Size
     id: clock_size
     min_value: 5
-    max_value: 16
-    step: 1
+    max_value: 7
+    step: 2
     initial_value: 7
     optimistic: true
     restore_value: true
@@ -272,20 +459,6 @@ number:
       then:
         - lambda: id(flip_display).set_update_interval(((uint32_t) x) * 1000);
 
-select:
-  - platform: template
-    name: Display Font
-    id: disp_font
-    options: ["7px", "7px breit", "12px", "13px", "13px breit", "13px breiter"]
-    initial_option: "7px"
-    optimistic: true
-    on_value:
-      then:
-        - lambda: |-
-            static const uint8_t codes[] = {0x60, 0x62, 0x63, 0x64, 0x65, 0x69};
-            id(font_code) = codes[(int) i];
-            id(flip_display).update();
-
 switch:
   - platform: template
     name: Display Clock
@@ -300,8 +473,18 @@ switch:
       then:
         # Uhr abschalten: Basis ohne Uhr erneut senden
         - lambda: |-
-            id(flip_display).restore_base();
-            id(flip_display).send_bitmap();
+            auto *d = id(flip_display);
+            const int W = ${disp_width}, H = ${disp_height};
+            const size_t need = ((size_t) W * H + 7) / 8;
+            if (id(base_bits).size() != need)
+              id(base_bits).assign(need, 0);
+            for (int y = 0; y < H; y++)
+              for (int x = 0; x < W; x++) {
+                const size_t idx = (size_t) y * W + x;
+                d->draw_pixel_at(x, y,
+                    (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
+              }
+            d->send_bitmap();
 
   - platform: template
     name: Clock Invert
@@ -331,22 +514,24 @@ switch:
         - lambda: id(clock_last) = "";
         - script.execute: script_refresh_clock
 
+  # Blinken: schaltet die Basis-Anzeige sekündlich ein/aus
   - platform: template
     name: Display Blink
-    id: display_blink
+    id: blink_sw
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
     turn_on_action:
       then:
-        - lambda: |-
-            id(blink_on) = true;
-            id(bitmap_active) = false;
-            id(flip_display).update();
+        - lambda: id(blink_on) = true;
     turn_off_action:
       then:
         - lambda: |-
             id(blink_on) = false;
-            id(flip_display).update();
+            // Basis ohne Blink-Wiederholung erneut senden
+            if (id(clock_on).state) {
+              id(clock_last) = "";
+              id(script_refresh_clock).execute();
+            }
 
 interval:
   # Uhr: laeuft komplett auf dem ESP, sekundengenau ohne HA-Roundtrip
@@ -354,25 +539,27 @@ interval:
     then:
       - script.execute: script_refresh_clock
 
+  # Blinken (nur wenn Uhr aus ist; die Uhr hat Vorrang)
   - interval: 1s
     then:
       - lambda: |-
+          if (!id(blink_on) || id(clock_on).state)
+            return;
           static bool blink_phase = false;
-          if (!id(blink_on) || id(bitmap_active) || id(clock_on).state) {
-            return;
-          }
           blink_phase = !blink_phase;
-          const std::string text = id(display_text).state;
-          if (text.empty()) {
-            return;
-          }
-          if (blink_phase) {
-            const uint8_t baseline = (id(font_code) == 0x63 || id(font_code) == 0x64 ||
-                                      id(font_code) == 0x65 || id(font_code) == 0x69) ? 13 : 7;
-            id(flip_display).print_text(0, baseline, id(font_code), text);
-          } else {
-            id(flip_display).clear_display();
-          }
+          auto *d = id(flip_display);
+          const int W = ${disp_width}, H = ${disp_height};
+          const size_t need = ((size_t) W * H + 7) / 8;
+          if (id(base_bits).size() != need)
+            id(base_bits).assign(need, 0);
+          for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+              const size_t idx = (size_t) y * W + x;
+              const bool on = !blink_phase &&
+                              (((id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u) != 0);
+              d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
+            }
+          d->send_bitmap();
 
 button:
   - platform: template
@@ -381,8 +568,13 @@ button:
       then:
         - lambda: |-
             id(flip_display).fill_display();
-            id(flip_display).snapshot_base();
+            const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
+            id(base_bits).assign(need, 0xFF);
             id(bitmap_active) = true;
+            if (id(clock_on).state) {
+              id(clock_last) = "";
+              id(script_refresh_clock).execute();
+            }
 
   - platform: template
     name: Display Clear
@@ -391,48 +583,11 @@ button:
         - lambda: |-
             id(bitmap_active) = false;
             id(flip_display).clear_display();
-            id(flip_display).snapshot_base();
-            id(display_text).publish_state("");
-            if (id(clock_on).state)
+            const size_t need = ((size_t) ${disp_width} * ${disp_height} + 7) / 8;
+            id(base_bits).assign(need, 0);
+            if (id(clock_on).state) {
+              id(clock_last) = "";
               id(script_refresh_clock).execute();
-
-  - platform: template
-    name: Display Smiley
-    on_press:
-      then:
-        - lambda: |-
-            static const uint16_t smiley[16] = {
-              0x0000, 0x0FF0, 0x0FFC, 0x7FFE, 0x7FFE, 0x7FFE, 0xFFFF,
-              0xCFF3, 0xCFF3, 0xFFFF, 0xF7EF, 0xEFF7, 0xC003, 0x6006,
-              0x0FF0, 0x0000,
-            };
-            auto *d = id(flip_display);
-            const int off = (${disp_width} - 16) / 2;
-            for (int y = 0; y < ${disp_height}; y++)
-              for (int x = 0; x < ${disp_width}; x++)
-                d->draw_pixel_at(x, y, COLOR_OFF);
-            for (int row = 0; row < 16; row++)
-              for (int col = 0; col < 16; col++)
-                if (smiley[row] & (0x8000 >> col))
-                  d->draw_pixel_at(off + col, row, COLOR_ON);
-            d->snapshot_base();
-            d->send_bitmap();
-            id(bitmap_active) = true;
-            if (id(clock_on).state)
-              id(script_refresh_clock).execute();
-
-  - platform: template
-    name: Display Resend
-    on_press:
-      then:
-        - lambda: |-
-            auto *d = id(flip_display);
-            d->send_blank_bitmap();
-            delay(10);
-            if (id(bitmap_active)) {
-              d->send_bitmap();
-            } else {
-              id(flip_display).update();
             }
 
 display:
@@ -448,21 +603,14 @@ display:
     bitmap: false
     auto_clear_enabled: false
     lambda: |-
-      if (id(bitmap_active) || id(blink_on) || id(clock_on).state) {
+      if (id(bitmap_active) || id(blink_on) || id(clock_on)) {
         return;
       }
-      const std::string text = id(display_text).state;
-      if (text.empty()) {
-        return;
-      }
-      const uint8_t baseline = (id(font_code) == 0x63 || id(font_code) == 0x64 ||
-                                id(font_code) == 0x65 || id(font_code) == 0x69) ? 13 : 7;
-      id(flip_display).print_text(0, baseline, id(font_code), text);
 
 light:
   - platform: esp32_rmt_led_strip
     name: ESP LED Strip1
-    id: led_strip
+    id: light_esp32_rmt_led_strip_1
     pin: ${led_pin}
     num_leds: 3
     default_transition_length: 0.5s

@@ -4,9 +4,7 @@ class FlipdotCard extends HTMLElement {
       cols: 28, rows: 16,
       draw_service: "esp_flip_klein_draw_bitmap",
       clear_service: "esp_flip_klein_clear_bitmap",
-      text_entity: "text.flip_klein_display_text",
       blink_entity: "switch.flip_klein_display_blink",
-      font_entity: "select.flip_klein_display_font",
       interval_entity: "number.flip_klein_display_update_interval",
       light_entity: "light.flip_klein_esp_led_strip1",
       info_entity: "sensor.flip_klein_display_info",
@@ -427,21 +425,6 @@ class FlipdotCard extends HTMLElement {
       secCfg.appendChild(r);
       return r;
     };
-    const fontSel = document.createElement("select");
-    fontSel.className = "fd-sl";
-    const fontState = this.hass.states[this._cfg.font_entity];
-    (fontState ? fontState.attributes.options : ["7px"]).forEach((o) => {
-      const opt = document.createElement("option");
-      opt.value = o; opt.textContent = o;
-      if (fontState && fontState.state === o) opt.selected = true;
-      fontSel.appendChild(opt);
-    });
-    fontSel.addEventListener("change", () => {
-      this.hass.callService("select", "select_option", {
-        entity_id: this._cfg.font_entity, option: fontSel.value,
-      });
-    });
-    mkRow("Font").appendChild(fontSel);
     const intState = this.hass.states[this._cfg.interval_entity];
     const intInput = document.createElement("input");
     intInput.type = "number";

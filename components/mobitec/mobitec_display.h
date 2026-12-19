@@ -78,17 +78,6 @@ class MobitecDisplay final : public display::Display, public uart::UARTDevice {
     this->send_frame_();
   }
 
-  // Leeren Frame senden (alle Dots auf aus), ohne den
-  // Framebuffer zu veraendern – fuer Refresh/Zwischentoggle
-  void send_blank_bitmap() {
-    this->ensure_buffer_();
-    std::vector<uint8_t> saved = this->buffer_;
-    std::fill(this->buffer_.begin(), this->buffer_.end(), 0x00);
-    this->last_packet_.clear();
-    this->send_frame_();
-    this->buffer_ = saved;
-  }
-
   // Bitmap-Vollflaeche senden (wie bmFull/Full-on im Original)
   void fill_display() {
     this->ensure_buffer_();
@@ -103,29 +92,6 @@ class MobitecDisplay final : public display::Display, public uart::UARTDevice {
     std::fill(this->buffer_.begin(), this->buffer_.end(), 0x00);
     this->last_packet_.clear();
     this->send_frame_();
-  }
-
-  // Basis-Bild (z. B. vom Dashboard empfangene Bitmap) sichern – die Uhr
-  // stellt daraus jedes Sekunde ihr Bild wieder her und zeichnet sich obendrauf.
-  void snapshot_base() {
-    this->ensure_buffer_();
-    this->base_ = this->buffer_;
-  }
-
-  void restore_base() {
-    this->ensure_buffer_();
-    if (this->base_.size() == this->buffer_.size())
-      this->buffer_ = this->base_;
-  }
-
-  // Text mit dem Flipdot-Font (identisch zur Dashboard-Vorschau) direkt in
-  // den Framebuffer zeichnen. ox/oy = linke obere Ecke, h = Hoehe 5..16.
-  void draw_text_px(int ox, int oy, int h, bool invert, bool bold, const std::string &text) {
-    this->ensure_buffer_();
-    mobitec::draw_text_px(
-        [this](int x, int y, bool on) { this->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF); }, this->width_,
-        this->height_,
-        text, ox, oy, h, invert, bold);
   }
 
   void print_text(uint8_t x, uint8_t y, uint8_t font_code, const std::string &text) {
@@ -249,7 +215,6 @@ class MobitecDisplay final : public display::Display, public uart::UARTDevice {
   bool ready_{false};
   bool use_bitmap_{true};
   std::vector<uint8_t> buffer_;
-  std::vector<uint8_t> base_;
   std::vector<uint8_t> last_packet_;
 
   static constexpr const char *const TAG = "mobitec";

@@ -1,3 +1,1 @@
-import esphome.codegen as cg
-
-CODEOWNERS = ["@flipdot"]
+# External component mobitec: see display.py
