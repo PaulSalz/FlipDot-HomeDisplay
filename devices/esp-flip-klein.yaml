@@ -159,18 +159,22 @@ script:
             while ((p = fmt.find(k)) != std::string::npos)
               fmt.replace(p, k.size(), v);
           };
-          rep("%H", two(now.hour));
-          rep("%M", two(now.minute));
-          rep("%S", two(now.second));
-          rep("%d", two(now.day_of_month));
-          rep("%m", two(now.month));
-          // Update-Takt: Frame spaetestens alle clock_upd Sekunden erneut
-          // senden (noetig fuer %S-Formate, pult haengende Dots nach).
+          // Update-Takt: Zeit auf den Takt-Bucket runden (10s -> :00,:10,:20).
+          // Damit steht der Text (auch mit %S) im Bucket stabil und der Frame
+          // wird nur bei Bucket-Wechsel bzw. Text-/Config-Aenderung gesendet.
           static uint32_t clock_bucket = 0;
           const std::string upd = id(clock_upd_s);
           const int upd_s = upd == "1s" ? 1 : upd == "2s" ? 2 : upd == "5s" ? 5 :
                             upd == "10s" ? 10 : upd == "15s" ? 15 : upd == "30s" ? 30 : 60;
           const uint32_t bucket = (uint32_t) (now.timestamp / upd_s);
+          const time_t tt = (time_t) (bucket * (uint32_t) upd_s);
+          struct tm tmbuf;
+          localtime_r(&tt, &tmbuf);
+          rep("%H", two(tmbuf.tm_hour));
+          rep("%M", two(tmbuf.tm_min));
+          rep("%S", two(tmbuf.tm_sec));
+          rep("%d", two(tmbuf.tm_mday));
+          rep("%m", two(tmbuf.tm_mon + 1));
           if (fmt == id(clock_last) && bucket == clock_bucket)
             return;  // weder Text noch Takt-Bucket geaendert
           clock_bucket = bucket;
