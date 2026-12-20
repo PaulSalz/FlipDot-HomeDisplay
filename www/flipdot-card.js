@@ -689,8 +689,10 @@ class FlipdotCard extends HTMLElement {
       });
       updSel.addEventListener("change", () => {
         el.upd = updSel.value;
+        el._bucket = undefined; // Bucket zuruecksetzen: neu takten ab sofort
         this._saveElements();
         if (el._prevEl) this._updatePreviewText(el, el._prevEl);
+        this._redrawGrid();
       });
       cr.appendChild(updSel);
       const hint = document.createElement("span");
@@ -727,7 +729,7 @@ class FlipdotCard extends HTMLElement {
   _updatePreviewText(el, prev) {
     if (el.t === "text") prev.textContent = "→ " + (el.text || "");
     else if (el.t === "tpl") prev.textContent = "→ " + (el.result !== undefined ? el.result : "(…)");
-    else if (el.t === "clock") prev.textContent = "→ " + window.FLIPDOT_LIB.formatClock(el.fmt) + " (auf dem ESP, alle " + (el.upd || "60s") + ")";
+    else if (el.t === "clock") prev.textContent = "→ " + window.FLIPDOT_LIB.formatClock(el.fmt, this._clockDate(el)) + " (auf dem ESP, alle " + (el.upd || "60s") + ")";
     else if (el.t === "bmp") {
       const s = window.FLIPDOT_LIB.bmpSize(el.bmp, el.s || 1);
       prev.textContent = "→ " + el.bmp + (s ? " (" + s.w + "×" + s.h + ")" : "");
@@ -778,15 +780,34 @@ class FlipdotCard extends HTMLElement {
 
   // Uhr + Vorlagen-Vorschau tickt sekündlich (reine Vorschau, kein Senden).
   // Das Senden macht der Autosend-Timer im konfigurierten Intervall.
+  // Uhr-Zeit, wie sie der ESP gerade zeigt: auf den Update-Takt des
+  // Elements gerundet (10s -> :00, :10, :20, ...). Lokale Zeitzone gilt.
+  _clockDate(el) {
+    const UPD_S = { "1s": 1, "2s": 2, "5s": 5, "10s": 10, "15s": 15, "30s": 30, "60s": 60 };
+    const s = UPD_S[el.upd || "60s"] || 60;
+    return new Date(Math.floor(Date.now() / 1000 / s) * s * 1000);
+  }
+
   _startClock() {
     if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
     if (this._autoTimer) { clearInterval(this._autoTimer); this._autoTimer = null; }
     if (this._elements.some((e) => e.t === "clock")) {
+      // Vorschau-Uhr takten wie eingestellt: neu zeichnen nur, wenn sich der
+      // Sekunden-Bucket des Elements aendert (10s => bei :00, :10, :20, ...).
+      const UPD_S = { "1s": 1, "2s": 2, "5s": 5, "10s": 10, "15s": 15, "30s": 30, "60s": 60 };
       const tick = () => {
+        let changed = false;
+        const now = Math.floor(Date.now() / 1000);
         this._elements.forEach((e) => {
-          if (e.t === "clock" && e._prevEl) this._updatePreviewText(e, e._prevEl);
+          if (e.t !== "clock") return;
+          const bucket = Math.floor(now / (UPD_S[e.upd || "60s"] || 60));
+          if (e._bucket !== bucket) {
+            e._bucket = bucket;
+            changed = true;
+            if (e._prevEl) this._updatePreviewText(e, e._prevEl);
+          }
         });
-        this._redrawGrid();
+        if (changed) this._redrawGrid();
       };
       tick();
       this._clockTimer = setInterval(tick, 1000);
@@ -807,7 +828,7 @@ class FlipdotCard extends HTMLElement {
       else if (el.t === "tpl") L.drawText(g, this._cols, this._rows,
         el.result !== undefined ? el.result : "", el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "clock") L.drawText(g, this._cols, this._rows,
-        L.formatClock(el.fmt), el.x, el.y, el.s || 7, el.inv, !!el.bold);
+        L.formatClock(el.fmt, this._clockDate(el)), el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "bmp") L.drawBmp(g, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
       else if (el.t === "paint") this._blitPaint(g, el, L);
     });
