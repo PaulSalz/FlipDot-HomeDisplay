@@ -35,12 +35,14 @@ class FlipdotCard extends HTMLElement {
       if (el.t !== "bmp" && el.s >= 1 && el.s <= 2) el.s = el.s === 2 ? 14 : 7;
       if (!el.s) el.s = el.t === "bmp" ? 1 : 7;
       if (el.t === "clock" && !el.upd) el.upd = "60s";
-      if (el.t === "alert") { el.count = el.count || 5; el.speed = el.speed || 600; }
       delete el.tpl;
     });
-    // Alarm-Vorlage: fester Eintrag in der Elemente-Liste, nicht loeschbar
-    if (!this._elements.some((e) => e.t === "alert"))
-      this._elements.push({ t: "alert", count: 5, speed: 600 });
+    // Alarm ist KEIN Element mehr: Blink-Einstellungen liegen separat im
+    // localStorage, das Alarm-Bild kommt aus der festen Layout-Vorlage "Alarm".
+    this._alertCfg = this._loadLS("flipdot-alert", {});
+    if (!this._alertCfg.count) this._alertCfg.count = 5;
+    if (!this._alertCfg.speed) this._alertCfg.speed = 600;
+    this._elements = this._elements.filter((e) => e.t !== "alert");  // Migration
     // Feste Layout-Vorlage "Alarm" (Inhalt des Alarm-Buttons), nicht loeschbar
     const layouts0 = this._loadLS("flipdot-layouts", {});
     if (!layouts0["Alarm"]) {
@@ -303,11 +305,7 @@ class FlipdotCard extends HTMLElement {
       }
       this._clearSubs();
       if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
-      // Alarm-Vorlage uebersteht "Alles aus"
-      const alertEl = this._elements.find((e) => e.t === "alert");
-      this._elements = alertEl
-        ? [JSON.parse(JSON.stringify(alertEl))]
-        : [{ t: "alert", text: "! 180 !", count: 5, speed: 600 }];
+      this._elements = [];
       this._paintEl = null;
       this._paint = null;
       this._sendBitmap();
@@ -414,9 +412,6 @@ class FlipdotCard extends HTMLElement {
       if (Array.isArray(lay.paint) && lay.paint.length &&
           !this._elements.some((e) => e.t === "paint"))
         this._elements.push({ t: "paint", x: 0, y: 0, hex: lay.paint });
-      // Alte Layouts ohne Alarm-Vorlage: Standard-Alarm anlegen
-      if (!this._elements.some((e) => e.t === "alert"))
-        this._elements.push({ t: "alert", count: 5, speed: 600 });
       this._saveElements();
       this._render();
     });
@@ -518,6 +513,39 @@ class FlipdotCard extends HTMLElement {
     alarmBtn.style.height = "44px";
     alarmBtn.style.fontSize = "15px";
     alarmBtn.style.padding = "0 22px";
+    // Blink-Steuerung: wie oft und wie schnell (liegt nicht mehr in den Elementen)
+    const cntIn = document.createElement("input");
+    cntIn.type = "number";
+    cntIn.className = "fd-in fd-num";
+    cntIn.min = 1; cntIn.max = 20; cntIn.value = this._alertCfg.count || 5;
+    cntIn.title = "Wie oft geblinkt wird";
+    cntIn.style.width = "54px";
+    cntIn.addEventListener("change", () => {
+      this._alertCfg.count = Number(cntIn.value) || 5;
+      this._saveLS("flipdot-alert", this._alertCfg);
+      this._syncAlertCfg();
+    });
+    alarmRow.appendChild(cntIn);
+    const cntLbl = document.createElement("span");
+    cntLbl.className = "fd-lbl";
+    cntLbl.textContent = "x,";
+    alarmRow.appendChild(cntLbl);
+    const spdIn = document.createElement("input");
+    spdIn.type = "number";
+    spdIn.className = "fd-in fd-num";
+    spdIn.min = 100; spdIn.max = 2000; spdIn.step = 50; spdIn.value = this._alertCfg.speed || 600;
+    spdIn.title = "Blinkgeschwindigkeit (ms an, aus = halbe Zeit)";
+    spdIn.style.width = "64px";
+    spdIn.addEventListener("change", () => {
+      this._alertCfg.speed = Number(spdIn.value) || 600;
+      this._saveLS("flipdot-alert", this._alertCfg);
+      this._syncAlertCfg();
+    });
+    alarmRow.appendChild(spdIn);
+    const spdLbl = document.createElement("span");
+    spdLbl.className = "fd-lbl";
+    spdLbl.textContent = "ms";
+    alarmRow.appendChild(spdLbl);
 
     const secLed = mkSection("LED", rightCol);
     if (customElements.get("hui-tile-card")) {
@@ -566,46 +594,6 @@ class FlipdotCard extends HTMLElement {
     const L = window.FLIPDOT_LIB;
     const box = document.createElement("div");
     box.className = "fd-elem";
-    // Alarm-Vorlage: eigener Eintrag, nicht loeschbar (kein Menue, kein X/Y)
-    if (el.t === "alert") {
-      const prev = document.createElement("div");
-      prev.className = "fd-x";
-      const row = document.createElement("div");
-      row.className = "fd-row";
-      const tag = document.createElement("span");
-      tag.className = "fd-lbl";
-      tag.textContent = "Alarm";
-      row.appendChild(tag);
-      const updPrev = () => this._updatePreviewText(el, prev);
-      const hint = document.createElement("span");
-      hint.className = "fd-lbl";
-      hint.textContent = "Inhalt: Vorlage 'Alarm'";
-      hint.title = "In der Layout-Liste (Speichern/Laden) liegt die feste Vorlage 'Alarm' - dort frei editierbar";
-      row.appendChild(hint);
-      const cnt = this._num(el.count || 5, (v) => {
-        el.count = v;
-        this._saveElements();
-        this._syncAlertCfg();
-        updPrev();
-      });
-      cnt.title = "Wie oft geblinkt wird";
-      cnt.min = 1; cnt.max = 20; cnt.style.flex = "0 0 54px";
-      row.appendChild(cnt);
-      const spd = this._num(el.speed || 600, (v) => {
-        el.speed = v;
-        this._saveElements();
-        this._syncAlertCfg();
-        updPrev();
-      });
-      spd.title = "Blinkgeschwindigkeit (ms an, aus = halbe Zeit)";
-      spd.min = 100; spd.max = 2000; spd.step = 50; spd.style.flex = "0 0 64px";
-      row.appendChild(spd);
-      box.appendChild(row);
-      this._updatePreviewText(el, prev);
-      box.appendChild(prev);
-      el._prevEl = prev;
-      return box;
-    }
     const row1 = document.createElement("div");
     row1.className = "fd-row";
     const tag = document.createElement("span");
@@ -822,9 +810,6 @@ class FlipdotCard extends HTMLElement {
       let n = 0;
       g.forEach((r) => r.forEach((px) => { if (px) n++; }));
       prev.textContent = "→ " + n + " Pixel (Position " + (el.x || 0) + "," + (el.y || 0) + ")";
-    } else if (el.t === "alert") {
-      prev.textContent = "→ Inhalt: Vorlage 'Alarm' · " + (el.count || 5) + "x · " +
-        (el.speed || 600) + " ms (nicht löschbar)";
     }
   }
 
@@ -912,7 +897,6 @@ class FlipdotCard extends HTMLElement {
     for (let y = 0; y < this._rows; y++) g.push(new Array(this._cols).fill(false));
     this._elements.forEach((el) => {
       if (skipClock && el.t === "clock") return;
-      if (el.t === "alert") return;  // Alarm nur beim Alarm-Ablauf
       if (el.t === "text") L.drawText(g, this._cols, this._rows, el.text, el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "tpl") L.drawText(g, this._cols, this._rows,
         el.result !== undefined ? el.result : "", el.x, el.y, el.s || 7, el.inv, !!el.bold);
@@ -1091,20 +1075,19 @@ class FlipdotCard extends HTMLElement {
   // Alarm-Vorlage an den ESP pushen: Bitmap aus der Layout-Vorlage "Alarm"
   // plus Blinkanzahl und -geschwindigkeit
   _syncAlertCfg() {
-    const el = this._elements.find((e) => e.t === "alert");
-    if (!el || !this.hass) return;
+    if (!this.hass) return;
     const L = window.FLIPDOT_LIB;
     if (!L) return;
     this.hass.callService("esphome", this._cfg.alert_bmp_service,
       { rows: this._alertBmp() });
     const st = this.hass.states[this._cfg.alert_count];
-    if (st && Number(st.state) !== Number(el.count || 5))
+    if (st && Number(st.state) !== Number(this._alertCfg.count || 5))
       this.hass.callService("number", "set_value",
-        { entity_id: this._cfg.alert_count, value: Number(el.count || 5) });
+        { entity_id: this._cfg.alert_count, value: Number(this._alertCfg.count || 5) });
     const sp = this.hass.states[this._cfg.alert_speed];
-    if (sp && Number(sp.state) !== Number(el.speed || 600))
+    if (sp && Number(sp.state) !== Number(this._alertCfg.speed || 600))
       this.hass.callService("number", "set_value",
-        { entity_id: this._cfg.alert_speed, value: Number(el.speed || 600) });
+        { entity_id: this._cfg.alert_speed, value: Number(this._alertCfg.speed || 600) });
   }
 
   _sendBitmap() {
