@@ -477,11 +477,16 @@ class FlipdotCard extends HTMLElement {
       const st = this.hass.states[this._cfg.blink_entity];
       blBtn.classList.toggle("act", !!(st && st.state === "on"));
     };
-    // Alarm: laeuft komplett auf dem ESP (!180! mittig, Linien oben/unten,
+    // Alarm: laeuft komplett auf dem ESP (! 180 ! mittig, Linien oben/unten,
     // 5x blinken, danach vorheriger Inhalt)
-    mkBtn(mkRow("Alarm auf dem Display"), "!180!", () => {
+    const alarmRow = mkRow("Alarm auf dem Display");
+    alarmRow.style.marginTop = "14px";
+    const alarmBtn = mkBtn(alarmRow, "!180!", () => {
       this.hass.callService("button", "press", { entity_id: this._cfg.alert_button });
     });
+    alarmBtn.style.height = "44px";
+    alarmBtn.style.fontSize = "15px";
+    alarmBtn.style.padding = "0 22px";
 
     const secLed = mkSection("LED", rightCol);
     if (customElements.get("hui-tile-card")) {
