@@ -81,6 +81,14 @@ logger:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  # Fallback-Hotspot: wenn das gespeicherte WLAN nicht erreichbar ist,
+  # oeffnet der ESP diesen eigenen AP. Dann mit ihm verbinden und unter
+  # http://192.168.4.1 (Captive Portal) ein neues WLAN eintragen.
+  ap:
+    ssid: FlipDot-Setup
+    password: flipdotsetup
+
+captive_portal:
 
 ota:
   - platform: esphome
