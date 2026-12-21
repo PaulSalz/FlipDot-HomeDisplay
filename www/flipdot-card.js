@@ -40,7 +40,21 @@ class FlipdotCard extends HTMLElement {
     });
     // Alarm-Vorlage: fester Eintrag in der Elemente-Liste, nicht loeschbar
     if (!this._elements.some((e) => e.t === "alert"))
-      this._elements.push({ t: "alert", text: "! 180 !", count: 5, speed: 600 });
+      this._elements.push({ t: "alert", count: 5, speed: 600 });
+    // Feste Layout-Vorlage "Alarm" (Inhalt des Alarm-Buttons), nicht loeschbar
+    const layouts0 = this._loadLS("flipdot-layouts", {});
+    if (!layouts0["Alarm"]) {
+      const cols0 = this._cfg.cols || 28, rows0 = this._cfg.rows || 16;
+      const full = (((1 << cols0) - 1) >>> 0) << (32 - cols0);
+      const paint0 = [];
+      for (let y = 0; y < rows0; y++)
+        paint0.push((y === 0 || y === rows0 - 1 ? full >>> 0 : 0).toString(16).padStart(8, "0"));
+      layouts0["Alarm"] = {
+        els: [{ t: "text", text: "! 180 !", x: 0, y: 4, s: 7 }],
+        paint: paint0,
+      };
+      this._saveLS("flipdot-layouts", layouts0);
+    }
     // Migration: frueher separat gespeicherte gemalte Pixel (flipdot-paint)
     // werden jetzt als eigenes "paint"-Element in der Elemente-Liste gefuehrt.
     let oldPaint = null;
@@ -388,6 +402,8 @@ class FlipdotCard extends HTMLElement {
       this._saveLS("flipdot-layouts", layouts);
       layName.value = name;
       refreshLayouts();
+      // Alarm-Vorlage gespeichert -> neuen Inhalt sofort an den ESP pushen
+      if (name === "Alarm") this._syncAlertCfg();
     });
     mkBtn(layRow, "Laden", () => {
       const layouts = this._loadLS("flipdot-layouts", {});
@@ -400,11 +416,12 @@ class FlipdotCard extends HTMLElement {
         this._elements.push({ t: "paint", x: 0, y: 0, hex: lay.paint });
       // Alte Layouts ohne Alarm-Vorlage: Standard-Alarm anlegen
       if (!this._elements.some((e) => e.t === "alert"))
-        this._elements.push({ t: "alert", text: "! 180 !", count: 5, speed: 600 });
+        this._elements.push({ t: "alert", count: 5, speed: 600 });
       this._saveElements();
       this._render();
     });
     mkBtn(layRow, "Löschen", () => {
+      if (laySel.value === "Alarm") return;  // feste Vorlage, nicht loeschbar
       const layouts = this._loadLS("flipdot-layouts", {});
       delete layouts[laySel.value];
       this._saveLS("flipdot-layouts", layouts);
@@ -540,6 +557,8 @@ class FlipdotCard extends HTMLElement {
     this._subscribeTemplates();
     this._startClock();
     this._redrawGrid();
+    // Alarm-Bitmap einmal pro Sitzung pushen (falls der ESP neu gebootet hat)
+    if (!this._alertPushed) { this._alertPushed = true; this._syncAlertCfg(); }
     this._syncDynamic();
   }
 
@@ -558,19 +577,11 @@ class FlipdotCard extends HTMLElement {
       tag.textContent = "Alarm";
       row.appendChild(tag);
       const updPrev = () => this._updatePreviewText(el, prev);
-      const txt = document.createElement("input");
-      txt.type = "text";
-      txt.className = "fd-in";
-      txt.style.flex = "0 0 130px";
-      txt.value = el.text || "! 180 !";
-      txt.title = "Was der Alarm anzeigt (7px, zentriert, Linien oben/unten)";
-      txt.addEventListener("change", () => {
-        el.text = txt.value;
-        this._saveElements();
-        this._syncAlertCfg();
-        updPrev();
-      });
-      row.appendChild(txt);
+      const hint = document.createElement("span");
+      hint.className = "fd-lbl";
+      hint.textContent = "Inhalt: Vorlage 'Alarm'";
+      hint.title = "In der Layout-Liste (Speichern/Laden) liegt die feste Vorlage 'Alarm' - dort frei editierbar";
+      row.appendChild(hint);
       const cnt = this._num(el.count || 5, (v) => {
         el.count = v;
         this._saveElements();
@@ -812,8 +823,8 @@ class FlipdotCard extends HTMLElement {
       g.forEach((r) => r.forEach((px) => { if (px) n++; }));
       prev.textContent = "→ " + n + " Pixel (Position " + (el.x || 0) + "," + (el.y || 0) + ")";
     } else if (el.t === "alert") {
-      prev.textContent = "→ " + (el.text || "") + " · " + (el.count || 5) + "x · " +
-        (el.speed || 600) + " ms (Alarm-Vorlage, nicht löschbar)";
+      prev.textContent = "→ Inhalt: Vorlage 'Alarm' · " + (el.count || 5) + "x · " +
+        (el.speed || 600) + " ms (nicht löschbar)";
     }
   }
 
@@ -1038,22 +1049,54 @@ class FlipdotCard extends HTMLElement {
     this._savePaintSoon();
   }
 
-  // Alarm-Vorlage an den ESP pushen: Bitmap (Text 7px zentriert, Linien
-  // oben/unten) plus Blinkanzahl und -geschwindigkeit
+  // Alarm-Bitmap aus der festen Layout-Vorlage "Alarm" rendern
+  // (Elemente + gemalte Pixel, alles frei editierbar)
+  _alertBmp() {
+    const L = window.FLIPDOT_LIB;
+    const lay = this._loadLS("flipdot-layouts", {})["Alarm"];
+    const g = [];
+    for (let y = 0; y < this._rows; y++) g.push(new Array(this._cols).fill(false));
+    if (lay) {
+      (lay.els || []).forEach((el) => {
+        if (el.t === "alert") return;
+        if (el.t === "text") L.drawText(g, this._cols, this._rows, el.text, el.x, el.y, el.s || 7, el.inv, !!el.bold);
+        else if (el.t === "tpl") L.drawText(g, this._cols, this._rows,
+          el.result !== undefined ? el.result : "", el.x, el.y, el.s || 7, el.inv, !!el.bold);
+        else if (el.t === "clock") L.drawText(g, this._cols, this._rows,
+          L.formatClock(el.fmt), el.x, el.y, el.s || 7, el.inv, !!el.bold);
+        else if (el.t === "bmp") L.drawBmp(g, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
+        else if (el.t === "paint") {
+          const pg = L.parseHex(el.hex || [], this._cols, this._rows);
+          const ox = el.x || 0, oy = el.y || 0;
+          for (let y = 0; y < this._rows; y++) {
+            const ty = oy + y;
+            if (ty < 0 || ty >= this._rows) continue;
+            for (let x = 0; x < this._cols; x++) {
+              const tx = ox + x;
+              if (tx >= 0 && tx < this._cols && pg[y][x]) g[ty][tx] = true;
+            }
+          }
+        }
+      });
+      if (Array.isArray(lay.paint) && lay.paint.length) {
+        const pg = L.parseHex(lay.paint, this._cols, this._rows);
+        for (let y = 0; y < this._rows; y++)
+          for (let x = 0; x < this._cols; x++)
+            if (pg[y][x]) g[y][x] = true;
+      }
+    }
+    return L.hexRows(g, this._cols, this._rows);
+  }
+
+  // Alarm-Vorlage an den ESP pushen: Bitmap aus der Layout-Vorlage "Alarm"
+  // plus Blinkanzahl und -geschwindigkeit
   _syncAlertCfg() {
     const el = this._elements.find((e) => e.t === "alert");
     if (!el || !this.hass) return;
     const L = window.FLIPDOT_LIB;
     if (!L) return;
-    const g = [];
-    for (let y = 0; y < this._rows; y++) g.push(new Array(this._cols).fill(false));
-    for (let x = 0; x < this._cols; x++) { g[0][x] = true; g[this._rows - 1][x] = true; }
-    const text = el.text || "";
-    const w = L.textWidth(text, 7, false);
-    L.drawText(g, this._cols, this._rows, text,
-      Math.floor((this._cols - w) / 2), Math.floor((this._rows - 7) / 2), 7, false, false);
     this.hass.callService("esphome", this._cfg.alert_bmp_service,
-      { rows: L.hexRows(g, this._cols, this._rows) });
+      { rows: this._alertBmp() });
     const st = this.hass.states[this._cfg.alert_count];
     if (st && Number(st.state) !== Number(el.count || 5))
       this.hass.callService("number", "set_value",
