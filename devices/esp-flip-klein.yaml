@@ -117,6 +117,11 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  # Alarm laeuft gerade (Uhr/Blinken pausieren, Basis bleibt unangetastet)
+  - id: alert_active
+    type: bool
+    restore_value: false
+    initial_value: "false"
   - id: clock_last
     type: std::string
     restore_value: false
@@ -149,7 +154,7 @@ script:
   - id: script_refresh_clock
     then:
       - lambda: |-
-          if (!id(clock_on).state)
+          if (!id(clock_on).state || id(alert_active))
             return;
           const auto now = id(flip_time).now();
           if (!now.is_valid())
@@ -416,6 +421,65 @@ script:
           }
           d->send_bitmap();
 
+  # Alarm "!180!"-Bitmap zeigen (7px-Text zentriert, Linien oben/unten)
+  - id: script_alert_show
+    then:
+      - lambda: |-
+          auto *d = id(flip_display);
+          static const char *ALERT[] = {
+            "fffffff0", "00000000", "00000000", "00000000", "091c7200",
+            "0b228a00", "09229a00", "091caa00", "0922ca00", "01228800",
+            "0b9c7200", "00000000", "00000000", "00000000", "00000000",
+            "fffffff0"
+          };
+          for (int y = 0; y < ${disp_height}; y++) {
+            const uint32_t v = (uint32_t) strtoul(ALERT[y], nullptr, 16);
+            for (int x = 0; x < ${disp_width}; x++)
+              d->draw_pixel_at(x, y, (v & (0x80000000u >> x)) ? COLOR_ON : COLOR_OFF);
+          }
+          d->send_bitmap();
+
+  # Alarm: Display leer raeumen (Blink-Off-Phase)
+  - id: script_alert_blank
+    then:
+      - lambda: |-
+          auto *d = id(flip_display);
+          for (int y = 0; y < ${disp_height}; y++)
+            for (int x = 0; x < ${disp_width}; x++)
+              d->draw_pixel_at(x, y, COLOR_OFF);
+          d->send_bitmap();
+
+  # Alarm-Ablauf: 5x blinken, danach vorherigen Inhalt wiederherstellen
+  - id: script_alert_180
+    then:
+      - lambda: id(alert_active) = true;
+      - repeat:
+          count: 5
+          then:
+            - script.execute: script_alert_show
+            - delay: 600ms
+            - script.execute: script_alert_blank
+            - delay: 350ms
+      - lambda: |-
+          id(alert_active) = false;
+          auto *d = id(flip_display);
+          const int W = ${disp_width}, H = ${disp_height};
+          const size_t need = ((size_t) W * H + 7) / 8;
+          if (id(base_bits).size() != need)
+            id(base_bits).assign(need, 0);
+          if (id(clock_on).state) {
+            id(clock_last) = "";
+            id(refresh_clock_soon).execute();
+          } else {
+            for (int y = 0; y < H; y++)
+              for (int x = 0; x < W; x++) {
+                const size_t idx = (size_t) y * W + x;
+                d->draw_pixel_at(x, y,
+                    (id(base_bits)[idx >> 3] >> (idx & 7u)) & 1u ? COLOR_ON : COLOR_OFF);
+              }
+            d->send_bitmap();
+          }
+
 text:
   # Uhr-Format, gerendert wird auf dem ESP (siehe script_refresh_clock)
   - platform: template
@@ -604,7 +668,7 @@ interval:
   - interval: 1s
     then:
       - lambda: |-
-          if (!id(blink_on) || id(clock_on).state)
+          if (!id(blink_on) || id(clock_on).state || id(alert_active))
             return;
           static bool blink_phase = false;
           blink_phase = !blink_phase;
@@ -623,6 +687,13 @@ interval:
           d->send_bitmap();
 
 button:
+  # Alarm: "!180!" mittig, Linien oben/unten, 5x blinken, dann zurueck
+  - platform: template
+    name: Display Alarm
+    on_press:
+      then:
+        - script.execute: script_alert_180
+
   - platform: template
     name: Display Fill
     on_press:
