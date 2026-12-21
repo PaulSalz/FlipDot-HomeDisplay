@@ -66,6 +66,23 @@ api:
               id(flip_display).clear_display();
             }
 
+    # Alarm-Vorlage setzen (von der Karte): Hex-Zeilen wie draw_bitmap
+    - action: set_alert_bitmap
+      variables:
+        rows: string[]
+      then:
+        - lambda: |-
+            std::string s;
+            for (int y = 0; y < ${disp_height}; y++) {
+              uint32_t v = 0;
+              if (y < (int) rows.size())
+                v = (uint32_t) strtoul(rows[y].c_str(), nullptr, 16);
+              char b[9];
+              snprintf(b, sizeof(b), "%08x", v);
+              s += b;
+            }
+            id(alert_hex) = s;
+
 external_components:
   - source:
       type: local
@@ -122,6 +139,12 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  # Alarm-Bitmap als Hex-Zeilen (Hoehe x 8 Zeichen, Bit 31 = Spalte 0).
+  # Default: "! 180 !"; die Karte ueberschreibt das per set_alert_bitmap.
+  - id: alert_hex
+    type: std::string
+    restore_value: false
+    initial_value: '"fffffff00000000000000000811c70208322882081229820811ca8208122c82001228800839c70200000000000000000000000000fffffff0"' 
   - id: clock_last
     type: std::string
     restore_value: false
@@ -426,14 +449,9 @@ script:
     then:
       - lambda: |-
           auto *d = id(flip_display);
-          static const char *ALERT[] = {
-            "fffffff0", "00000000", "00000000", "00000000", "811c7020",
-            "83228820", "81229820", "811ca820", "8122c820", "01228800",
-            "839c7020", "00000000", "00000000", "00000000", "00000000",
-            "fffffff0"
-          };
           for (int y = 0; y < ${disp_height}; y++) {
-            const uint32_t v = (uint32_t) strtoul(ALERT[y], nullptr, 16);
+            const uint32_t v = (uint32_t) strtoul(
+                id(alert_hex).substr((size_t) y * 8, 8).c_str(), nullptr, 16);
             for (int x = 0; x < ${disp_width}; x++)
               d->draw_pixel_at(x, y, (v & (0x80000000u >> x)) ? COLOR_ON : COLOR_OFF);
           }
@@ -454,12 +472,12 @@ script:
     then:
       - lambda: id(alert_active) = true;
       - repeat:
-          count: 5
+          count: !lambda "return (int) std::lround(id(alert_count).state);"
           then:
             - script.execute: script_alert_show
-            - delay: 600ms
+            - delay: !lambda "return (uint32_t) std::lround(id(alert_speed).state);"
             - script.execute: script_alert_blank
-            - delay: 350ms
+            - delay: !lambda "return (uint32_t) std::max(100, (int) std::lround(id(alert_speed).state / 2.0));"
       - lambda: |-
           id(alert_active) = false;
           auto *d = id(flip_display);
@@ -583,6 +601,28 @@ number:
     on_value:
       then:
         - lambda: id(flip_display).set_update_interval(((uint32_t) x) * 1000);
+
+  # Alarm: wie oft und wie schnell geblinkt wird
+  - platform: template
+    name: Alert Count
+    id: alert_count
+    min_value: 1
+    max_value: 20
+    step: 1
+    initial_value: 5
+    optimistic: true
+    restore_value: true
+
+  - platform: template
+    name: Alert Speed
+    id: alert_speed
+    min_value: 100
+    max_value: 2000
+    step: 50
+    unit_of_measurement: ms
+    initial_value: 600
+    optimistic: true
+    restore_value: true
 
 switch:
   - platform: template
