@@ -742,14 +742,13 @@ class FlipdotCard extends HTMLElement {
     ledLbl.textContent = "LED:";
     ledLbl.style.marginLeft = "12px";
     alarmRow.appendChild(ledLbl);
-    this._ledChip = mkBtn(alarmRow, "LED öffnen", () => {
+    this._ledChip = mkBtn(alarmRow, "LED", () => {
       const ev = new window.Event("hass-more-info", { bubbles: true, composed: true });
       ev.detail = { entityId: this._cfg.action_led_entity };
       this.dispatchEvent(ev);
     });
     this._ledChip.title =
       "LED-Modus der Action im Standard-Lichtdialog einstellen (Farbe, Helligkeit, Effekt)";
-    this._updateLedChip();
 
     const secLed = mkSection("LED", rightCol);
     if (customElements.get("hui-tile-card")) {
@@ -1346,32 +1345,11 @@ class FlipdotCard extends HTMLElement {
     return { rgb, brightness, effect, on };
   }
 
-  _updateLedChip() {
-    if (!this._ledChip) return;
-    const s = this._ledState();
-    if (!s) {
-      this._ledChip.textContent = "LED (nicht verfügbar)";
-      return;
-    }
-    if (!s.on) {
-      this._ledChip.textContent = "LED aus · einstellen";
-      this._ledChip.style.background = "";
-      this._ledChip.style.color = "";
-      return;
-    }
-    this._ledChip.textContent = "LED " + Math.round(s.brightness / 2.55) +
-      "%" + (s.effect ? " · " + s.effect : "") + " · einstellen";
-    this._ledChip.style.background = "rgb(" + s.rgb + ")";
-    const c = s.rgb.split(",").map(Number);
-    this._ledChip.style.color = (c[0] * 0.6 + c[1] * 0.6 + c[2] * 0.6 < 380) ? "#111" : "#fff";
-  }
-
   // Fake-Lampe -> ESP: Zustand per set_alert_led schieben (nur bei Aenderung).
   // Service nur aufrufen, wenn die Firmware ihn auch anbietet (alte Firmware
   // -> kein Aufruf, keine Fehler-Toasts).
   _syncActionLed() {
     if (!this.hass) return;
-    this._updateLedChip();
     const s = this._ledState();
     if (!s) return;
     const key = s.rgb + "|" + s.brightness + "|" + s.effect + "|" + s.on;

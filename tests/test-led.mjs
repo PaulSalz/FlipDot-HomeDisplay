@@ -46,9 +46,8 @@ ok('Kein Effekt-Select mehr', ![...document.querySelectorAll('select')].some((s)
 // 3) Chip zeigt Zustand der Fake-Lampe
 const chip = card._ledChip;
 ok('LED-Chip vorhanden', !!chip);
-ok('Chip zeigt Helligkeit 50%', chip && chip.textContent.indexOf('50%') >= 0);
-ok('Chip zeigt Effekt', chip && chip.textContent.indexOf('Rainbow') >= 0);
-ok('Chip Hintergrund rot', chip && /255,\s*0,\s*0/.test(chip.style.background));
+ok('Chip Text nur "LED"', chip && chip.textContent === 'LED');
+ok('Chip dauerhaft gelb (kein dyn. Hintergrund)', chip && chip.style.background === '');
 
 // 4) Chip-Klick -> hass-more-info mit Fake-Lampe
 let moreInfo = null;
@@ -73,7 +72,7 @@ const led2 = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led');
 ok('Zweiter Push nach Aenderung', led2.length === 2);
 ok('Neuer Payload 0,255,80 / 200 / kein Effekt',
   led2[1] && led2[1].data.color === '0,255,80' && led2[1].data.brightness === 200 && led2[1].data.effect === '');
-ok('Chip aktualisiert', chip && chip.textContent.indexOf('78%') >= 0);
+ok('Chip bleibt "LED"', chip && chip.textContent === 'LED');
 
 // 7) Keine Aenderung -> kein weiterer Push (Dedup)
 card.hass = fakeHass();
@@ -87,7 +86,7 @@ await new Promise((r) => setTimeout(r, 50));
 const led3 = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led');
 ok('Aus: Push mit brightness 1, kein Effekt',
   led3.length === 3 && led3[2].data.brightness === 1 && led3[2].data.effect === '');
-ok('Chip zeigt "aus"', chip && chip.textContent.indexOf('aus') >= 0);
+ok('Chip bleibt bei "aus" dennoch "LED"', chip && chip.textContent === 'LED');
 
 // 9) Service fehlt (alte Firmware): KEIN Aufruf
 states['light.flip_klein_action_1_led'] = { state: 'on', attributes: {
@@ -100,7 +99,7 @@ ok('Kein Push ohne Firmware-Service', calls.filter((c) => c.svc === 'esp_flip_kl
 delete states['light.flip_klein_action_1_led'];
 card.hass = fakeHass();
 await new Promise((r) => setTimeout(r, 50));
-ok('Chip "nicht verfuegbar"', chip && chip.textContent.indexOf('nicht verf') >= 0);
+ok('Chip bleibt auch ohne Entity "LED"', chip && chip.textContent === 'LED');
 
 console.log(bad ? `\n${bad} FEHLER` : '\nAlle Checks bestanden');
 process.exit(bad ? 1 : 0);
