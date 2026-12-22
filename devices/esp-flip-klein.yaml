@@ -871,23 +871,6 @@ display:
 # (Farbe, Helligkeit, Effekt) der LED-Modus der Action eingestellt. Die
 # Karte liest deren Zustand und schiebt ihn per set_alert_led auf den ESP,
 # der ihn beim naechsten Action-Start auf die echte LED uebertraegt.
-output:
-  - platform: template
-    id: act_out_r
-    type: float
-    write_action:
-      - lambda: return;  # Fake-Ausgang: Zustand wird nur gehalten
-  - platform: template
-    id: act_out_g
-    type: float
-    write_action:
-      - lambda: return;
-  - platform: template
-    id: act_out_b
-    type: float
-    write_action:
-      - lambda: return;
-
 light:
   - platform: esp32_rmt_led_strip
     name: ESP LED Strip1
@@ -913,16 +896,33 @@ light:
       - pulse:
       - flicker:
       - random:
+      - strobe:
 
-  # Fake-Lampe: LED-Modus der Action (s.o.) - RGB-Licht ohne echte Hardware,
-  # konfigurierbar ueber den normalen HA-Lichtdialog.
-  - platform: rgb
+  # Fake-Lampe: LED-Modus der Action (s.o.) - 1-Pixel-LED-Strip auf einem
+  # freien Pin (es haengt nichts dran), damit der HA-Lichtdialog ALLE
+  # Effekte der echten LED-Leiste anbietet (addressable inklusive).
+  - platform: esp32_rmt_led_strip
     name: Action 1 LED
     id: action_led_light
-    red: act_out_r
-    green: act_out_g
-    blue: act_out_b
+    pin: GPIO23
+    num_leds: 1
+    default_transition_length: 0.5s
+    channel_colors: WRGB
+    rmt_symbols: 128
+    max_refresh_rate: 16ms
+    bit0_high: 300ns
+    bit0_low: 950ns
+    bit1_high: 700ns
+    bit1_low: 600ns
+    reset_low: 300us
+    use_psram: false
+    restore_mode: RESTORE_DEFAULT_ON
     effects:
+      - addressable_twinkle:
+          twinkle_probability: 5%
+      - addressable_random_twinkle:
+      - addressable_rainbow:
       - pulse:
       - flicker:
       - random:
+      - strobe:
