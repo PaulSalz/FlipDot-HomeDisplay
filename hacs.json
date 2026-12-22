@@ -1,6 +1,4 @@
 {
   "name": "Flipdot Display",
-  "render_readme": true,
-  "zip_release": true,
-  "filename": "flipdot-bundle.min.js"
+  "render_readme": true
 }
