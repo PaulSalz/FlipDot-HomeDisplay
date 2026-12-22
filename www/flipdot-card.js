@@ -134,11 +134,16 @@ class FlipdotCard extends HTMLElement {
           const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
           this._cloudCfg = res.config || {};
         } catch (e) {
-          await this.hass.callWS({
-            type: "lovelace/dashboards/create",
-            url_path: "flipdot-store", title: "Flipdot Sync",
-            show_in_sidebar: false, require_admin: false,
-          });
+          // Dashboard fehlt evtl. noch (oder existiert schon ohne Config):
+          // Create versuchen, aber ein Scheitern (z.B. bereits vorhanden) nicht
+          // abbrechen - gespeichert wird in jedem Fall.
+          try {
+            await this.hass.callWS({
+              type: "lovelace/dashboards/create",
+              url_path: "flipdot-store", title: "Flipdot Sync",
+              show_in_sidebar: false, require_admin: false,
+            });
+          } catch (e2) { /* existiert bereits - weitergehen */ }
           this._cloudCfg = { title: "Flipdot Sync", views: [] };
         }
       }

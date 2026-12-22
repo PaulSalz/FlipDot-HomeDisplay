@@ -8,7 +8,7 @@ global.customElements = dom.window.customElements; global.HTMLElement = dom.wind
 document.elementFromPoint = () => null;
 global.localStorage = { _s: {}, getItem(k){ return this._s[k] ?? null; }, setItem(k,v){ this._s[k] = String(v); }, removeItem(k){ delete this._s[k]; } };
 eval(fs.readFileSync('/workspace/github__PaulSalz__FlipDot-HomeDisplay/dist/flipdot-lib.min.js', 'utf8'));
-eval(fs.readFileSync('/tmp/flipdot-card.newA.min.js', 'utf8'));
+eval(fs.readFileSync('/tmp/flipdot-card.newB.min.js', 'utf8'));
 let bad = 0;
 const ok = (n, c) => { console.log((c?'PASS':'FAIL')+': '+n); if(!c) bad++; };
 let storeCfg = null;
