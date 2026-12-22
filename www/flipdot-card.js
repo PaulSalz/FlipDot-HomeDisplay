@@ -1110,7 +1110,7 @@ class FlipdotCard extends HTMLElement {
       if (el.t === "text") L.drawText(g, this._cols, this._rows, el.text, el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "tpl") L.drawText(g, this._cols, this._rows,
         el.result !== undefined ? el.result : "", el.x, el.y, el.s || 7, el.inv, !!el.bold);
-      else if (el.t === "clock") L.drawText(g, this._cols, this._rows,
+      else if (el.t === "clock") L.drawClock(g, this._cols, this._rows,
         L.formatClock(el.fmt, this._clockDate(el)), el.x, el.y, el.s || 7, el.inv, !!el.bold);
       else if (el.t === "bmp") L.drawBmp(g, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
       else if (el.t === "paint") this._blitPaint(g, el, L);
@@ -1286,7 +1286,7 @@ class FlipdotCard extends HTMLElement {
         if (el.t === "text") L.drawText(g, this._cols, this._rows, el.text, el.x, el.y, el.s || 7, el.inv, !!el.bold);
         else if (el.t === "tpl") L.drawText(g, this._cols, this._rows,
           el.result !== undefined ? el.result : "", el.x, el.y, el.s || 7, el.inv, !!el.bold);
-        else if (el.t === "clock") L.drawText(g, this._cols, this._rows,
+        else if (el.t === "clock") L.drawClock(g, this._cols, this._rows,
           L.formatClock(el.fmt), el.x, el.y, el.s || 7, el.inv, !!el.bold);
         else if (el.t === "bmp") L.drawBmp(g, this._cols, this._rows, el.bmp, el.x, el.y, el.s || 1, el.inv);
         else if (el.t === "paint") {

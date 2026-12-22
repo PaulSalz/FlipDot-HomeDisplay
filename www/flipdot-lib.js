@@ -174,6 +174,19 @@
     return Math.max(0, w - 1);
   }
 
+  // Uhr-Text: um den Doppelpunkt verankert zeichnen, damit die Uhr nicht
+  // hin und her wandert, wenn Ziffern ueber den Tag unterschiedlich breit
+  // sind. Der Doppelpunkt bleibt fest an x sitzen; die Ziffern davor
+  // erweitern sich rechtsbuendig nach links, die dahinter normal nach rechts.
+  // Ohne Doppelpunkt im Text: normales drawText an x.
+  function drawClock(grid, cols, rows, text, ox, oy, h, invert, bold) {
+    const t = String(text);
+    const ci = t.indexOf(":");
+    let x = ox;
+    if (ci > 0) x = ox - textWidth(t.slice(0, ci), h, bold) - 1;
+    return drawText(grid, cols, rows, t, x, oy, h, invert, bold);
+  }
+
   function fill(grid, cols, rows, x, y, on) {
     if (x >= 0 && x < cols && y >= 0 && y < rows) grid[y][x] = on;
   }
@@ -281,7 +294,7 @@
   }
 
   window.FLIPDOT_LIB = {
-    FONT, BITMAPS, textWidth, drawText, drawBmp, bmpSize, glyphGeom,
+    FONT, BITMAPS, textWidth, drawText, drawClock, drawBmp, bmpSize, glyphGeom,
     hexRows, parseHex, formatClock,
   };
 })();

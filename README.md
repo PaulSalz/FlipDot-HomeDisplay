@@ -170,7 +170,7 @@ Die Karte besteht aus **zwei Ressourcen** (HA-Inline-Ressourcen sind auf ~24 KB 
 - Statusleiste: online/offline, zuletzt aktualisiert, Firmware-Version
 - Pixel-Editor mit Drag-Painting (Maus durchziehen)
 - WYSIWYG-Elemente wie [hass-eink-dashboard](https://github.com/cryptomilk/hass-eink-dashboard):
-  Text (nativ oder Template), Uhr (`%H:%M`-Formatfeld), Bitmap (Smiley/Weihnachtsbaum/Herz/Pac-Man),
+  Text (nativ oder Template), Uhr (`%H:%M`-Formatfeld; um den Doppelpunkt verankert, damit die Anzeige nicht wandert), Bitmap (Smiley/Weihnachtsbaum/Herz/Pac-Man),
   je mit X/Y-Position, Scale 1x/2x und Invert-Option – live in die Pixel-Vorschau gerendert
 - Layouts speichern/laden/löschen (localStorage `flipdot-layouts`), Auto-Send
 - LED-Steuerung als eingebettete native `hui-tile-card` (Effect, Brightness, Color-Favorites)

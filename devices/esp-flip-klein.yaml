@@ -453,15 +453,27 @@ script:
             plans.push_back(p); advs.push_back(a); total += a;
           }
           if (!fmt.empty()) total -= 1;
+          // Uhr um den Doppelpunkt verankern: der ':' bleibt fest an ox sitzen
+          // - die Ziffern davor werden rechtsbuendig nach links erweitert,
+          // damit die Uhr nicht wandert, wenn Ziffern ueber den Tag breiter
+          // oder schmaler werden. Ohne ':' im Format: linksbuendig wie vorher.
+          int prefix = 0;
+          {
+            const size_t colon = fmt.find(':');
+            if (colon != std::string::npos)
+              for (size_t i = 0; i < colon && i < advs.size(); i++)
+                prefix += advs[i];
+          }
+          const int bx = ox - prefix;
           const auto fill_px = [&](int x, int y, bool on) {
             if (x >= 0 && x < W && y >= 0 && y < H)
               d->draw_pixel_at(x, y, on ? COLOR_ON : COLOR_OFF);
           };
           if (inv)
             for (int yy = oy - 1; yy < oy - 1 + h + 2; yy++)
-              for (int xx = ox - 1; xx < ox - 1 + total + 2; xx++)
+              for (int xx = bx - 1; xx < bx - 1 + total + 2; xx++)
                 fill_px(xx, yy, true);
-          int cx = ox;
+          int cx = bx;
           for (size_t i = 0; i < fmt.size(); i++) {
             const Plan &p = plans[i];
             if (p.ok) {
