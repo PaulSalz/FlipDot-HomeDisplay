@@ -412,7 +412,9 @@ class FlipdotCard extends HTMLElement {
       if (this._elements.length || hasPaint) {
         const layouts = this._loadLS("flipdot-layouts", {});
         layouts["Autosave"] = {
-          els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd, count: e.count, speed: e.speed })),
+          els: this._elements
+            .map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd, count: e.count, speed: e.speed }))
+            .filter((e) => e.t !== "text" || (e.text || "").trim() !== ""),
           paint: this._paint ? L.hexRows(this._paint, this._cols, this._rows) : [],
         };
         this._saveLS("flipdot-layouts", layouts);
@@ -509,7 +511,10 @@ class FlipdotCard extends HTMLElement {
       const layouts = this._loadLS("flipdot-layouts", {});
       const existed = !!layouts[name];
       layouts[name] = {
-        els: this._elements.map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd, count: e.count, speed: e.speed })),
+        // Leere Text-Elemente (nur Whitespace) gehoeren nicht in eine Vorlage
+        els: this._elements
+          .map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold, text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd, count: e.count, speed: e.speed }))
+          .filter((e) => e.t !== "text" || (e.text || "").trim() !== ""),
         paint: this._paint ? L.hexRows(this._paint, this._cols, this._rows) : [],
       };
       this._saveLS("flipdot-layouts", layouts);
@@ -527,7 +532,8 @@ class FlipdotCard extends HTMLElement {
       const layouts = this._loadLS("flipdot-layouts", {});
       const lay = layouts[laySel.value];
       if (!lay) return;
-      this._elements = JSON.parse(JSON.stringify(lay.els));
+      this._elements = JSON.parse(JSON.stringify(lay.els))
+        .filter((e) => e.t !== "text" || (e.text || "").trim() !== "");  // leere Text-Elemente sind Geister
       // Alte Layouts ohne paint-Element: separates paint-Feld uebernehmen
       if (Array.isArray(lay.paint) && lay.paint.length &&
           !this._elements.some((e) => e.t === "paint"))
