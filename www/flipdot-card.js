@@ -1378,11 +1378,15 @@ class FlipdotCard extends HTMLElement {
     if (sp && Number(sp.state) !== Number(this._alertCfg.speed || 600))
       this.hass.callService("number", "set_value",
         { entity_id: this._cfg.alert_speed, value: Number(this._alertCfg.speed || 600) });
-    // LED-Modus (greift ab dem naechsten Action-Start)
+    // LED-Modus (greift ab dem naechsten Action-Start).
+    // Service nur aufrufen, wenn die Firmware ihn auch anbietet -
+    // solange der ESP noch eine aeltere Firmware hat, sonst Fehler-Toasts.
     const led = this._alertCfg.led ||
       (this._alertCfg.led = { rgb: "255,0,0", brightness: 255, effect: "" });
-    if (this._cfg.action_led_service)
-      this.hass.callService("esphome", this._cfg.action_led_service, {
+    const svc = this._cfg.action_led_service;
+    if (svc && this.hass.services && this.hass.services.esphome &&
+        this.hass.services.esphome[svc])
+      this.hass.callService("esphome", svc, {
         rgb: led.rgb, brightness: Number(led.brightness) || 255, effect: led.effect || "",
       });
   }

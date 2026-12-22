@@ -22,7 +22,12 @@ const fakeHass = () => ({ states: {
   'number.flip_klein_alert_speed': { state: '600' },
   'light.flip_klein_esp_led_strip1': { state: 'on',
     attributes: { effect_list: ['Twinkle', 'Rainbow', 'Pulse'] } },
-}, callService: (dom1, svc, data) => { calls.push({ dom1, svc, data }); },
+  }, callService: (dom1, svc, data) => { calls.push({ dom1, svc, data }); },
+  services: { esphome: {
+    'esp_flip_klein_set_alert_led': {},
+    'esp_flip_klein_set_alert_bitmap': {},
+    'esp_flip_klein_draw_bitmap': {},
+  } },
   callWS: async (m) => { if (m.type === 'lovelace/config') throw new Error('none'); if (m.type === 'lovelace/dashboards/create') return {}; if (m.type === 'lovelace/config/save') return {}; },
   connection: { subscribeMessage: async () => () => {} } });
 const card = document.createElement('flipdot-card');
@@ -85,6 +90,13 @@ card._cloudApply({ elements: [], layouts: {}, bmps: {},
 ok('Cloud-Apply uebernimmt LED-Config', JSON.stringify(card._alertCfg.led) === ledBefore);
 ok('Cloud-Apply uebernimmt count/speed', card._alertCfg.count === 7 && card._alertCfg.speed === 400);
 await new Promise((r) => setTimeout(r, 100));
+
+// 8) Fehlende Firmware (Service nicht registriert): KEIN Aufruf, kein Toast
+const before = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length;
+delete card.hass.services.esphome['esp_flip_klein_set_alert_led'];
+card._syncAlertCfg();
+await new Promise((r) => setTimeout(r, 50));
+ok('Kein set_alert_led ohne Firmware-Service', calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length === before);
 
 console.log(bad ? `\n${bad} FEHLER` : '\nAlle Checks bestanden');
 process.exit(bad ? 1 : 0);
