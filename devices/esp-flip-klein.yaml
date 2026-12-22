@@ -19,7 +19,7 @@ esphome:
 
 api:
   encryption:
-    key: "ET5tnK2/MkzpDO79OkOznzgUTS2MC/NnCfSaGSuFG74="
+    key: !secret api_key
   actions:
     # Bitmap vom Dashboard: rows = Hex-Strings je Zeile (32 Bit, Bit 31 = Spalte 0)
     # Das empfangene Bild wird zusaetzlich als "Basis" gespeichert: die auf dem

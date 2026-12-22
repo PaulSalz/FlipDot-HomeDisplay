@@ -15,7 +15,7 @@ Die neue Instanz holt sich alle Entities direkt vom Gerät — kein Neubau, kein
 ### 1. Gerät in der neuen Instanz integrieren
 
 - Der ESP muss aus der neuen Instanz erreichbar sein (gleiches Netz / VPN; im
-  Heimetztzt aktuell: `192.168.88.52`).
+  Heimetztzt aktuell: `LOCAL_IP`).
 - Einstellungen → Geräte & Dienste: das Gerät **Flip Klein** (ESPHome) wird
   normalerweise automatisch gefunden → „Hinzufügen".
 - Falls nicht automatisch: ESPHome-Integration manuell hinzufügen und Host
@@ -116,8 +116,10 @@ Wenn die neue Instanz das Display selbst flashen soll (z.B. anderes WLAN):
    wifi_ssid: "DeinWLAN"
    wifi_password: "DeinPasswort"
    ```
-   Der API-Verschlüsselungsschlüssel steht schon in der YAML und ist im Gerät
-   gebrannt — nicht ändern, wenn das Gerät nur übernommen werden soll.
+   Der API-Verschlüsselungsschlüssel steht in der `secrets.yaml` der Instanz,
+   die das Gerät geflasht hat (im Gerät gebrannt) — beim Übernehmen exakt
+   diesen Schlüssel als `api_key` übernehmen, sonst verbindet die neue
+   Instanz nicht.
 4. Im ESPHome Device Builder der neuen Instanz: `esp-flip-klein.yaml` öffnen →
    **Install** → OTA (Gerät muss erreichbar sein) oder per USB.
    > Bei ** anderem WLAN** geht OTA nicht mehr — dann per USB (seriell) flashen,
