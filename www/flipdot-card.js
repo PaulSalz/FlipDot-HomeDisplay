@@ -784,15 +784,19 @@ class FlipdotCard extends HTMLElement {
     };
     mkLbl("X:");
     row1.appendChild(this._num(el.x, (v) => {
-      if (el.t === "paint") { this._bakePaintShift(el, v - (el.x || 0), 0); }
-      else el.x = v;
-      this._saveElements(); this._redrawGrid();
+      if (el.t === "paint") {
+        this._bakePaintShift(el, v - (el.x || 0), 0);
+        this._saveElements();
+        this._render();  // X/Y zeigen danach wieder 0 -> jede Eingabe = neuer Schritt
+      } else { el.x = v; this._saveElements(); this._redrawGrid(); }
     }));
     mkLbl("Y:");
     row1.appendChild(this._num(el.y, (v) => {
-      if (el.t === "paint") { this._bakePaintShift(el, 0, v - (el.y || 0)); }
-      else el.y = v;
-      this._saveElements(); this._redrawGrid();
+      if (el.t === "paint") {
+        this._bakePaintShift(el, 0, v - (el.y || 0));
+        this._saveElements();
+        this._render();  // X/Y zeigen danach wieder 0 -> jede Eingabe = neuer Schritt
+      } else { el.y = v; this._saveElements(); this._redrawGrid(); }
     }));
     const isBmp = el.t === "bmp";
     const isPaint = el.t === "paint";
