@@ -122,10 +122,10 @@ class FlipdotCard extends HTMLElement {
   }
   _cloudData() {
     return {
-      elements: this._elements.map((e) => ({
-        t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold,
-        text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd,
-      })),
+      elements: this._elements
+        .map((e) => ({ t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold,
+          text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd }))
+        .filter((e) => e.t !== "text" || (e.text || "").trim() !== ""),  // Geist-Elemente nie synchronisieren
       layouts: this._loadLS("flipdot-layouts", {}),
       bmps: this._loadLS("flipdot-bmps", {}),
       alert: this._alertCfg || {},
@@ -159,7 +159,9 @@ class FlipdotCard extends HTMLElement {
   }
   _cloudApply(d) {
     this._applyingCloud = true;
-    this._elements = d.elements.map((e) => Object.assign({}, e));
+    this._elements = d.elements
+      .map((e) => Object.assign({}, e))
+      .filter((e) => e.t !== "text" || (e.text || "").trim() !== "");  // Geist-Elemente wegwerfen
     const layouts = d.layouts || {};
     if (!layouts["Alarm"])
       layouts["Alarm"] = this._loadLS("flipdot-layouts", {})["Alarm"];
