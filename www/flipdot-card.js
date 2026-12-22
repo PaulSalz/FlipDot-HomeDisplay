@@ -38,21 +38,27 @@ class FlipdotCard extends HTMLElement {
       delete el.tpl;
     });
     // Alarm ist KEIN Element mehr: Blink-Einstellungen liegen separat im
-    // localStorage, das Alarm-Bild kommt aus der festen Layout-Vorlage "Alarm".
+    // localStorage, das Bild kommt aus der festen Layout-Vorlage "Action 1".
     this._alertCfg = this._loadLS("flipdot-alert", {});
     if (!this._alertCfg.count) this._alertCfg.count = 5;
     if (!this._alertCfg.speed) this._alertCfg.speed = 600;
     this._elements = this._elements.filter((e) => e.t !== "alert");  // Migration
-    // Feste Layout-Vorlage "Alarm" (Inhalt des Alarm-Buttons), nicht loeschbar
+    // Feste Layout-Vorlage "Action 1" (Inhalt des Start-Buttons), nicht loeschbar
     const layouts0 = this._loadLS("flipdot-layouts", {});
-    if (!layouts0["Alarm"]) {
+    // Migration: frueher hiess die feste Vorlage "Alarm"
+    if (layouts0["Alarm"] && !layouts0["Action 1"]) {
+      layouts0["Action 1"] = layouts0["Alarm"];
+      delete layouts0["Alarm"];
+      this._saveLS("flipdot-layouts", layouts0);
+    }
+    if (!layouts0["Action 1"]) {
       const cols0 = this._cfg.cols || 28, rows0 = this._cfg.rows || 16;
       const full = (((1 << cols0) - 1) >>> 0) << (32 - cols0);
       const paint0 = [];
       for (let y = 0; y < rows0; y++)
         paint0.push((y === 0 || y === rows0 - 1 ? full >>> 0 : 0).toString(16).padStart(8, "0"));
-      layouts0["Alarm"] = {
-        els: [{ t: "text", text: "! 180 !", x: 0, y: 4, s: 7 }],
+      layouts0["Action 1"] = {
+        els: [{ t: "text", text: "START", x: 1, y: 6, s: 5 }],
         paint: paint0,
       };
       this._saveLS("flipdot-layouts", layouts0);
@@ -171,8 +177,12 @@ class FlipdotCard extends HTMLElement {
       .map((e) => Object.assign({}, e))
       .filter((e) => e.t !== "text" || (e.text || "").trim() !== "");  // Geist-Elemente wegwerfen
     const layouts = d.layouts || {};
-    if (!layouts["Alarm"])
-      layouts["Alarm"] = this._loadLS("flipdot-layouts", {})["Alarm"];
+    if (layouts["Alarm"] && !layouts["Action 1"]) {
+      layouts["Action 1"] = layouts["Alarm"];
+      delete layouts["Alarm"];
+    }
+    if (!layouts["Action 1"])
+      layouts["Action 1"] = this._loadLS("flipdot-layouts", {})["Action 1"];
     this._saveLS("flipdot-layouts", layouts);
     this._saveLS("flipdot-bmps", d.bmps || {});
     this._alertCfg = d.alert && d.alert.count ? d.alert : this._alertCfg;
@@ -551,10 +561,10 @@ class FlipdotCard extends HTMLElement {
       this._saveLS("flipdot-layouts", layouts);
       layName.value = name;
       refreshLayouts();
-      // Alarm-Vorlage gespeichert -> neuen Inhalt sofort an den ESP pushen
-      if (name === "Alarm") {
+      // Action-1-Vorlage gespeichert -> neuen Inhalt sofort an den ESP pushen
+      if (name === "Action 1") {
         this._syncAlertCfg();
-        this._toast(existed ? "Alarm-Vorlage \u00fcberschrieben und an den ESP gesendet" : "Alarm-Vorlage gespeichert und an den ESP gesendet");
+        this._toast(existed ? "Action-1-Vorlage \u00fcberschrieben und an den ESP gesendet" : "Action-1-Vorlage gespeichert und an den ESP gesendet");
       } else {
         this._toast(existed ? ("Layout \u201e" + name + "\u201c \u00fcberschrieben") : ("Layout \u201e" + name + "\u201c gespeichert"));
       }
@@ -575,7 +585,7 @@ class FlipdotCard extends HTMLElement {
       this._selName = laySel.value;
     });
     mkBtn(layRow, "Löschen", () => {
-      if (laySel.value === "Alarm") {
+      if (laySel.value === "Action 1") {
         this._toast("Alarm ist eine feste Vorlage und kann nicht gelöscht werden");
         return;  // feste Vorlage, nicht loeschbar
       }
@@ -675,11 +685,11 @@ class FlipdotCard extends HTMLElement {
       const st = this.hass.states[this._cfg.blink_entity];
       blBtn.classList.toggle("act", !!(st && st.state === "on"));
     };
-    // Alarm: laeuft komplett auf dem ESP (! 180 ! mittig, Linien oben/unten,
+    // Action 1: laeuft komplett auf dem ESP (Bitmap mittig, Linien oben/unten,
     // 5x blinken, danach vorheriger Inhalt)
-    const alarmRow = mkRow("Alarm auf dem Display");
+    const alarmRow = mkRow("Action 1 auf dem Display");
     alarmRow.style.marginTop = "14px";
-    const alarmBtn = mkBtn(alarmRow, "!180!", () => {
+    const alarmBtn = mkBtn(alarmRow, "Start", () => {
       this.hass.callService("button", "press", { entity_id: this._cfg.alert_button });
     });
     alarmBtn.style.height = "44px";
@@ -1242,11 +1252,11 @@ class FlipdotCard extends HTMLElement {
     this._savePaintSoon();
   }
 
-  // Alarm-Bitmap aus der festen Layout-Vorlage "Alarm" rendern
+  // Bitmap aus der festen Layout-Vorlage "Action 1" rendern
   // (Elemente + gemalte Pixel, alles frei editierbar)
   _alertBmp() {
     const L = window.FLIPDOT_LIB;
-    const lay = this._loadLS("flipdot-layouts", {})["Alarm"];
+    const lay = this._loadLS("flipdot-layouts", {})["Action 1"];
     const g = [];
     for (let y = 0; y < this._rows; y++) g.push(new Array(this._cols).fill(false));
     if (lay) {
