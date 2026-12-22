@@ -132,7 +132,10 @@ class FlipdotCard extends HTMLElement {
       if (!this._cloudCfg) {
         try {
           const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
-          this._cloudCfg = res.config || {};
+          // Hinweis: HA liefert die Config DIREKT als Ergebnis (config.async_json),
+          // nicht als {config: ...} - beide Formen hier abdecken.
+          const cfg = (res && res.config) || res || {};
+          this._cloudCfg = cfg;
         } catch (e) {
           // Dashboard fehlt evtl. noch (oder existiert schon ohne Config):
           // Create versuchen, aber ein Scheitern (z.B. bereits vorhanden) nicht
@@ -183,7 +186,10 @@ class FlipdotCard extends HTMLElement {
     if (!this.hass) return;
     try {
       const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
-      this._cloudCfg = res.config || {};
+          // Hinweis: HA liefert die Config DIREKT als Ergebnis (config.async_json),
+          // nicht als {config: ...} - beide Formen hier abdecken.
+          const cfg = (res && res.config) || res || {};
+      this._cloudCfg = cfg;
       const d = this._cloudCfg._flipdot;
       if (d && d.ts && Array.isArray(d.elements)) {
         this._cloudApply(d);
@@ -203,7 +209,10 @@ class FlipdotCard extends HTMLElement {
       if (!this.hass || this._cloudT || this._painting !== undefined) return;  // lokal am Arbeiten
       try {
         const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
-        this._cloudCfg = res.config || {};
+          // Hinweis: HA liefert die Config DIREKT als Ergebnis (config.async_json),
+          // nicht als {config: ...} - beide Formen hier abdecken.
+          const cfg = (res && res.config) || res || {};
+        this._cloudCfg = cfg;
         const d = this._cloudCfg._flipdot;
         if (d && d.ts && d.ts > (this._appliedTs || 0) && Array.isArray(d.elements))
           this._cloudApply(d);

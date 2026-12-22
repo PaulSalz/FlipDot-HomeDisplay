@@ -33,7 +33,7 @@ const fakeHass = () => ({
   callService: (d, s, data) => svc.push([d, s, data]),
   callWS: async (msg) => {
     wsCalls.push(msg.type);
-    if (msg.type === 'lovelace/config') return { config: JSON.parse(JSON.stringify(storeCfg)) };
+    if (msg.type === 'lovelace/config') return JSON.parse(JSON.stringify(storeCfg));
     if (msg.type === 'lovelace/config/save') { storeCfg = JSON.parse(JSON.stringify(msg.config)); return {}; }
     if (msg.type === 'lovelace/dashboards/create') { storeCfg = { title: 'Flipdot Sync', views: [] }; return {}; }
     throw new Error('unknown ws');
