@@ -84,6 +84,8 @@ class FlipdotCard extends HTMLElement {
     if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
     if (this._autoTimer) { clearInterval(this._autoTimer); this._autoTimer = null; }
     if (this._paintTimer) { clearTimeout(this._paintTimer); this._paintTimer = null; }
+    if (this._cloudT) { clearTimeout(this._cloudT); this._cloudT = null; }
+    if (this._pollT) { clearInterval(this._pollT); this._pollT = null; }
   }
 
   _loadLS(key, fallback) {
@@ -91,6 +93,103 @@ class FlipdotCard extends HTMLElement {
   }
   _saveLS(key, val) {
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    // Cloud-Sync: Aenderungen an Layouts/Elementen/Grafiken/Alarm werden
+    // (entprellt) in ein verstecktes HA-Dashboard geschrieben und stehen
+    // damit auf allen Geraeten (und Instanzen) zur Verfuegung.
+    if (!this._applyingCloud && ["flipdot-elements", "flipdot-layouts", "flipdot-bmps", "flipdot-alert"].includes(key))
+      this._cloudSync();
+  }
+
+  // ---------- Cloud-Sync (verstecktes Dashboard "flipdot-store") ----------
+  _cloudSync() {
+    if (this._cloudT) clearTimeout(this._cloudT);
+    this._cloudT = setTimeout(() => { this._cloudT = null; this._cloudSave(); }, 1200);
+  }
+  _cloudData() {
+    return {
+      elements: this._elements.map((e) => ({
+        t: e.t, x: e.x, y: e.y, s: e.s, inv: e.inv, bold: e.bold,
+        text: e.text, fmt: e.fmt, bmp: e.bmp, hex: e.hex, upd: e.upd,
+      })),
+      layouts: this._loadLS("flipdot-layouts", {}),
+      bmps: this._loadLS("flipdot-bmps", {}),
+      alert: this._alertCfg || {},
+      ts: Date.now(),
+    };
+  }
+  async _cloudSave() {
+    if (!this.hass || this._cloudBroken) return;
+    try {
+      if (!this._cloudCfg) {
+        try {
+          const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
+          this._cloudCfg = res.config || {};
+        } catch (e) {
+          await this.hass.callWS({
+            type: "lovelace/dashboards/create",
+            url_path: "flipdot-store", title: "Flipdot Sync",
+            show_in_sidebar: false, require_admin: false,
+          });
+          this._cloudCfg = { title: "Flipdot Sync", views: [] };
+        }
+      }
+      this._cloudCfg._flipdot = this._cloudData();
+      await this.hass.callWS({
+        type: "lovelace/config/save", url_path: "flipdot-store", config: this._cloudCfg,
+      });
+      this._appliedTs = this._cloudCfg._flipdot.ts;
+    } catch (e) {
+      console.warn("Flipdot-Card: Cloud-Sync fehlgeschlagen (localStorage bleibt aktiv)", e);
+    }
+  }
+  _cloudApply(d) {
+    this._applyingCloud = true;
+    this._elements = d.elements.map((e) => Object.assign({}, e));
+    const layouts = d.layouts || {};
+    if (!layouts["Alarm"])
+      layouts["Alarm"] = this._loadLS("flipdot-layouts", {})["Alarm"];
+    this._saveLS("flipdot-layouts", layouts);
+    this._saveLS("flipdot-bmps", d.bmps || {});
+    this._alertCfg = d.alert && d.alert.count ? d.alert : this._alertCfg;
+    this._saveLS("flipdot-alert", this._alertCfg);
+    this._saveLS("flipdot-elements", this._elements);
+    this._applyingCloud = false;
+    this._paintEl = null; this._paint = null;
+    this._appliedTs = d.ts;
+    this._alertPushed = false;  // Alarm-Bitmap mit dem synchronisierten Stand erneut pushen
+    if (this._content) this._render();
+  }
+  async _cloudLoad() {
+    if (this._cloudTried) return;
+    this._cloudTried = true;
+    if (!this.hass) return;
+    try {
+      const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
+      this._cloudCfg = res.config || {};
+      const d = this._cloudCfg._flipdot;
+      if (d && d.ts && Array.isArray(d.elements)) {
+        this._cloudApply(d);
+      } else {
+        // Noch kein Cloud-Stand: lokalen Stand einmalig hochladen
+        this._cloudSave();
+      }
+    } catch (e) {
+      // Dashboard fehlt: anlegen lassen und lokalen Stand hochladen
+      this._cloudSave();
+    }
+  }
+  _cloudPoll() {
+    if (this._pollT) return;
+    this._pollT = setInterval(async () => {
+      if (!this.hass || this._cloudT || this._painting !== undefined) return;  // lokal am Arbeiten
+      try {
+        const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
+        this._cloudCfg = res.config || {};
+        const d = this._cloudCfg._flipdot;
+        if (d && d.ts && d.ts > (this._appliedTs || 0) && Array.isArray(d.elements))
+          this._cloudApply(d);
+      } catch (e) { /* Sync-Dashboard (noch) nicht vorhanden */ }
+    }, 30000);
   }
   _clearSubs() {
     (this._subs || []).forEach((u) => u());
@@ -588,6 +687,9 @@ class FlipdotCard extends HTMLElement {
     // Alarm-Bitmap einmal pro Sitzung pushen (falls der ESP neu gebootet hat)
     if (!this._alertPushed) { this._alertPushed = true; this._syncAlertCfg(); }
     this._syncDynamic();
+    // Cloud-Stand einmalig laden (macht Layouts auf allen Geraeten gleich)
+    this._cloudLoad();
+    this._cloudPoll();
   }
 
   _elemRow(el, idx) {
