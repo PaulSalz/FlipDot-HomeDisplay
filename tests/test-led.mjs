@@ -101,5 +101,24 @@ card.hass = fakeHass();
 await new Promise((r) => setTimeout(r, 50));
 ok('Chip bleibt auch ohne Entity "LED"', chip && chip.textContent === 'LED');
 
+// 11) Start-Klick: LED-Config wird IMMER gepusht (Dedup umgangen) -
+// nach ESP-Reboot/Flash hat der ESP die Globals vergessen.
+const before = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length;
+states['light.flip_klein_action_1_led'] = { state: 'on', attributes: {
+  rgb_color: [10, 20, 30], brightness: 100, effect: 'Strobe', effect_list: ['Strobe'] } };
+card.hass = fakeHass();
+await new Promise((r) => setTimeout(r, 50));
+const afterSync = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length;
+const presses = calls.filter((c) => c.dom1 === 'button' && c.svc === 'press').length;
+const startBtn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Start');
+ok('Start-Button vorhanden', !!startBtn);
+if (startBtn) startBtn.click();
+await new Promise((r) => setTimeout(r, 50));
+const afterClick = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length;
+ok('Start: LED-Push ohne Zustandsaenderung (force)', afterClick === afterSync + 1);
+ok('Start: Button gedrueckt', calls.filter((c) => c.dom1 === 'button' && c.svc === 'press').length === presses + 1);
+const lastPush = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').pop();
+ok('Start: Push mit aktuellem Effekt Strobe', lastPush && lastPush.data.effect === 'Strobe');
+
 console.log(bad ? `\n${bad} FEHLER` : '\nAlle Checks bestanden');
 process.exit(bad ? 1 : 0);

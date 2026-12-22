@@ -693,6 +693,9 @@ class FlipdotCard extends HTMLElement {
     const alarmRow = mkRow("Action 1 auf dem Display");
     alarmRow.style.marginTop = "14px";
     const alarmBtn = mkBtn(alarmRow, "Start", () => {
+      // LED-Modus immer frisch pushen: nach einem ESP-Reboot/Flash sind die
+      // Globals zurueckgesetzt, und der Dedup wuerde das nie nachziehen.
+      this._syncActionLed(true);
       this.hass.callService("button", "press", { entity_id: this._cfg.alert_button });
     });
     alarmBtn.style.height = "44px";
@@ -789,7 +792,7 @@ class FlipdotCard extends HTMLElement {
     this._startClock();
     this._redrawGrid();
     // Alarm-Bitmap einmal pro Sitzung pushen (falls der ESP neu gebootet hat)
-    if (!this._alertPushed) { this._alertPushed = true; this._syncAlertCfg(); }
+    if (!this._alertPushed) { this._alertPushed = true; this._syncAlertCfg(true); }
     this._syncDynamic();
   }
 
@@ -1314,7 +1317,7 @@ class FlipdotCard extends HTMLElement {
 
   // Alarm-Vorlage an den ESP pushen: Bitmap aus der Layout-Vorlage "Alarm"
   // plus Blinkanzahl und -geschwindigkeit
-  _syncAlertCfg() {
+  _syncAlertCfg(force) {
     if (!this.hass) return;
     const L = window.FLIPDOT_LIB;
     if (!L) return;
@@ -1329,7 +1332,7 @@ class FlipdotCard extends HTMLElement {
       this.hass.callService("number", "set_value",
         { entity_id: this._cfg.alert_speed, value: Number(this._alertCfg.speed || 600) });
     // LED-Modus: Quelle ist die Fake-Lampe (Standard-HA-Lichtdialog)
-    this._syncActionLed();
+    this._syncActionLed(force === true);
   }
 
   // Zustand der Fake-Lampe als Objekt, oder null wenn nicht vorhanden
@@ -1348,12 +1351,12 @@ class FlipdotCard extends HTMLElement {
   // Fake-Lampe -> ESP: Zustand per set_alert_led schieben (nur bei Aenderung).
   // Service nur aufrufen, wenn die Firmware ihn auch anbietet (alte Firmware
   // -> kein Aufruf, keine Fehler-Toasts).
-  _syncActionLed() {
+  _syncActionLed(force) {
     if (!this.hass) return;
     const s = this._ledState();
     if (!s) return;
     const key = s.rgb + "|" + s.brightness + "|" + s.effect + "|" + s.on;
-    if (key === this._ledKey) return;
+    if (!force && key === this._ledKey) return;
     this._ledKey = key;
     const svc = this._cfg.action_led_service;
     if (svc && this.hass.services && this.hass.services.esphome &&
