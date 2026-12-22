@@ -192,6 +192,10 @@ globals:
     type: int
     restore_value: false
     initial_value: '255'
+  - id: alert_led_prev_cb
+    type: int
+    restore_value: false
+    initial_value: '255'
   - id: alert_led_prev_fx
     type: std::string
     restore_value: false
@@ -536,9 +540,13 @@ script:
       - lambda: id(alert_active) = true;
       - lambda: |-
           // LED-Zustand vor der Action sichern, dann Action-LED setzen
-          auto &lv = id(light_esp32_rmt_led_strip_1).current_values;
+          // remote_values = Zustand laut HA (Zielwerte). current_values
+          // wuerde bei laufendem Effekt oder Transition gerade zufaellige
+          // Zwischenfarben liefern - die gesicherte Farbe waere falsch.
+          auto &lv = id(light_esp32_rmt_led_strip_1).remote_values;
           id(alert_led_prev_on) = lv.is_on();
           id(alert_led_prev_bright) = (int) (lv.get_brightness() * 255.0f);
+          id(alert_led_prev_cb) = (int) (lv.get_color_brightness() * 255.0f);
           id(alert_led_prev_r) = (int) (lv.get_red() * 255.0f);
           id(alert_led_prev_g) = (int) (lv.get_green() * 255.0f);
           id(alert_led_prev_b) = (int) (lv.get_blue() * 255.0f);
@@ -578,6 +586,7 @@ script:
           if (id(alert_led_prev_on)) {
             auto call = id(light_esp32_rmt_led_strip_1).turn_on();
             call.set_brightness((float) std::max(1, std::min(255, id(alert_led_prev_bright))) / 255.0f);
+            call.set_color_brightness((float) std::max(1, std::min(255, id(alert_led_prev_cb))) / 255.0f);
             call.set_red((float) std::max(0, std::min(255, id(alert_led_prev_r))) / 255.0f);
             call.set_green((float) std::max(0, std::min(255, id(alert_led_prev_g))) / 255.0f);
             call.set_blue((float) std::max(0, std::min(255, id(alert_led_prev_b))) / 255.0f);
