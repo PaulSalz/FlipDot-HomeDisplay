@@ -96,8 +96,10 @@ class FlipdotCard extends HTMLElement {
     // Cloud-Sync: Aenderungen an Layouts/Elementen/Grafiken/Alarm werden
     // (entprellt) in ein verstecktes HA-Dashboard geschrieben und stehen
     // damit auf allen Geraeten (und Instanzen) zur Verfuegung.
-    if (!this._applyingCloud && ["flipdot-elements", "flipdot-layouts", "flipdot-bmps", "flipdot-alert"].includes(key))
+    if (!this._applyingCloud && ["flipdot-elements", "flipdot-layouts", "flipdot-bmps", "flipdot-alert"].includes(key)) {
+      this._lastLocalChange = Date.now();  // Cloud-Poll waehrend der Arbeit nicht ueberschreiben
       this._cloudSync();
+    }
   }
 
   // ---------- Cloud-Sync (verstecktes Dashboard "flipdot-store") ----------
@@ -123,7 +125,9 @@ class FlipdotCard extends HTMLElement {
       layouts: this._loadLS("flipdot-layouts", {}),
       bmps: this._loadLS("flipdot-bmps", {}),
       alert: this._alertCfg || {},
-      ts: Date.now(),
+      // Monoton: nie kleiner als der zuletzt gesehene Cloud-Stand (+1) -
+      // ein Geraet mit vorgehender Uhr kann sonst aeltere Staende "neuer" machen.
+      ts: Math.max(Date.now(), ((this._cloudCfg && this._cloudCfg._flipdot && this._cloudCfg._flipdot.ts) || 0)) + 1,
     };
   }
   async _cloudSave() {
@@ -206,7 +210,10 @@ class FlipdotCard extends HTMLElement {
   _cloudPoll() {
     if (this._pollT) return;
     this._pollT = setInterval(async () => {
-      if (!this.hass || this._cloudT || this._painting !== undefined) return;  // lokal am Arbeiten
+      // lokal am Arbeiten: weder offene Debounce-Speicherung noch Malen noch
+      // eine Aenderung der letzten 10 s darf vom Cloud-Stand ueberschrieben werden
+      if (!this.hass || this._cloudT || this._painting !== undefined ||
+          Date.now() - (this._lastLocalChange || 0) < 10000) return;
       try {
         const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
           // Hinweis: HA liefert die Config DIREKT als Ergebnis (config.async_json),
@@ -523,7 +530,12 @@ class FlipdotCard extends HTMLElement {
         o.textContent = "(kein Layout gespeichert)";
         laySel.appendChild(o);
       }
+      // Auswahl merken: Das Dropdown darf nach dem Laden/Speichern (Re-Render)
+      // nicht auf den ersten Eintrag (Alarm) zurueckspringen.
+      const want = this._selName && names.includes(this._selName) ? this._selName : null;
+      if (want) laySel.value = want;
     };
+    laySel.addEventListener("change", () => { this._selName = laySel.value; });
     refreshLayouts();
     mkBtn(layRow, "Speichern", () => {
       const name = layName.value.trim() || laySel.value || ("Layout " + Date.now());
@@ -560,6 +572,7 @@ class FlipdotCard extends HTMLElement {
       this._saveElements();
       this._render();
       this._toast("Layout \u201e" + laySel.value + "\u201c geladen");
+      this._selName = laySel.value;
     });
     mkBtn(layRow, "Löschen", () => {
       if (laySel.value === "Alarm") {
