@@ -102,18 +102,12 @@ class FlipdotCard extends HTMLElement {
 
   // ---------- Cloud-Sync (verstecktes Dashboard "flipdot-store") ----------
   _toast(msg) {
-    if (!this._content) return;
-    let t = this._toastEl;
-    if (!t || !this._content.contains(t)) {
-      t = document.createElement("div");
-      t.className = "fd-toast";
-      this._content.appendChild(t);
-      this._toastEl = t;
-    }
-    t.textContent = msg;
-    t.classList.add("show");
+    const st = this._elsStatus && this._elsStatus.stMsg;
+    if (!st) return;
+    st.textContent = msg;
+    st.classList.add("on");
     if (this._toastT) clearTimeout(this._toastT);
-    this._toastT = setTimeout(() => t.classList.remove("show"), 2600);
+    this._toastT = setTimeout(() => st.classList.remove("on"), 3000);
   }
 
   _cloudSync() {
@@ -253,7 +247,7 @@ class FlipdotCard extends HTMLElement {
 .fd-ctlcol .fd-btn{width:100%;}
 .fd-ctlcol .fd-in,.fd-ctlcol .fd-sl{flex:1 1 auto;width:100%;}
 .fd-grid{display:grid;gap:2px;padding:10px;border-radius:12px;grid-template-columns:repeat(var(--fd-cols,28),auto);background:#0c0c0c;box-shadow:inset 0 1px 4px rgba(0,0,0,.6);}
-.fd-cell{width:18px;height:18px;border-radius:50%;background:rgba(255,230,0,.13);cursor:pointer;touch-action:none;}.fd-cell.on{background:#ffe600;box-shadow:0 0 7px rgba(255,230,0,.75);}.fd-flex{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;}.fd-btn{height:34px;padding:0 14px;border-radius:999px;border:none;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit;color:#1a1a1a;background:#ffe600;transition:filter .15s,transform .05s;}.fd-btn:hover{filter:brightness(1.12);}.fd-btn:active{transform:scale(.97);}.fd-btn.sec{background:rgba(255,230,0,.16);color:var(--primary-text-color,#fff);}.fd-btn.sec:hover{background:rgba(255,230,0,.3);}.fd-btn.act{background:rgba(255,230,0,.45);color:#1a1a1a;}.fd-in,.fd-tpl,.fd-sl{height:34px;padding:0 10px;font-size:13px;background:rgba(125,125,125,.24);border:1px solid rgba(125,125,125,.5);border-radius:8px;color:var(--primary-text-color,#fff);font-family:inherit;outline:none;flex:1;min-width:0;}.fd-tpl{height:auto;min-height:48px;padding:8px 10px;width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical;line-height:1.5;font-size:12.5px;}.fd-in:focus,.fd-tpl:focus,.fd-sl:focus{border-color:#ffe600;box-shadow:0 0 0 1px rgba(255,230,0,.35);background:rgba(125,125,125,.32);}.fd-in::placeholder,.fd-tpl::placeholder{color:rgba(155,163,175,.85);}.fd-num{width:54px;flex:0 0 auto;text-align:center;font-size:13px;}.fd-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}.fd-lbl{color:var(--secondary-text-color,#9ba3af);font-size:12.5px;}.fd-elem{border:1px solid rgba(125,125,125,.25);border-radius:12px;padding:8px;margin-top:8px;display:flex;flex-direction:column;gap:5px;}.fd-elem .fd-row{gap:5px;}.fd-x{font-size:12px;color:var(--secondary-text-color,#9ba3af);line-height:1.45;}.fd-chk{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--secondary-text-color,#9ba3af);}.fd-chk input{accent-color:#ffe600;}.fd-elem{position:relative;}.fd-menu{position:absolute;right:8px;top:40px;z-index:30;display:none;flex-direction:column;gap:2px;min-width:170px;padding:5px;border:1px solid rgba(125,125,125,.5);border-radius:10px;background:var(--card-background-color,#1c1c1c);box-shadow:0 6px 18px rgba(0,0,0,.55);}.fd-mitem{display:block;width:100%;text-align:left;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12.5px;color:var(--primary-text-color,#fff);padding:7px 10px;border-radius:7px;}.fd-mitem:hover{background:rgba(255,230,0,.18);}.fd-mitem.danger{color:#ff9f9f;}.fd-mitem.danger:hover{background:rgba(255,60,60,.2);}.fd-wrap{user-select:text;-webkit-user-select:text;}.fd-grid{user-select:none;-webkit-user-select:none;}.fd-wrap{position:relative;}.fd-toast{position:absolute;right:14px;bottom:14px;z-index:50;max-width:70%;padding:10px 16px;border-radius:10px;background:#ffe600;color:#1a1a1a;font-size:13px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.45);opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s;pointer-events:none;}.fd-toast.show{opacity:1;transform:translateY(0);}`;
+.fd-cell{width:18px;height:18px;border-radius:50%;background:rgba(255,230,0,.13);cursor:pointer;touch-action:none;}.fd-cell.on{background:#ffe600;box-shadow:0 0 7px rgba(255,230,0,.75);}.fd-flex{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;}.fd-btn{height:34px;padding:0 14px;border-radius:999px;border:none;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit;color:#1a1a1a;background:#ffe600;transition:filter .15s,transform .05s;}.fd-btn:hover{filter:brightness(1.12);}.fd-btn:active{transform:scale(.97);}.fd-btn.sec{background:rgba(255,230,0,.16);color:var(--primary-text-color,#fff);}.fd-btn.sec:hover{background:rgba(255,230,0,.3);}.fd-btn.act{background:rgba(255,230,0,.45);color:#1a1a1a;}.fd-in,.fd-tpl,.fd-sl{height:34px;padding:0 10px;font-size:13px;background:rgba(125,125,125,.24);border:1px solid rgba(125,125,125,.5);border-radius:8px;color:var(--primary-text-color,#fff);font-family:inherit;outline:none;flex:1;min-width:0;}.fd-tpl{height:auto;min-height:48px;padding:8px 10px;width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;resize:vertical;line-height:1.5;font-size:12.5px;}.fd-in:focus,.fd-tpl:focus,.fd-sl:focus{border-color:#ffe600;box-shadow:0 0 0 1px rgba(255,230,0,.35);background:rgba(125,125,125,.32);}.fd-in::placeholder,.fd-tpl::placeholder{color:rgba(155,163,175,.85);}.fd-num{width:54px;flex:0 0 auto;text-align:center;font-size:13px;}.fd-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}.fd-lbl{color:var(--secondary-text-color,#9ba3af);font-size:12.5px;}.fd-elem{border:1px solid rgba(125,125,125,.25);border-radius:12px;padding:8px;margin-top:8px;display:flex;flex-direction:column;gap:5px;}.fd-elem .fd-row{gap:5px;}.fd-x{font-size:12px;color:var(--secondary-text-color,#9ba3af);line-height:1.45;}.fd-chk{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--secondary-text-color,#9ba3af);}.fd-chk input{accent-color:#ffe600;}.fd-elem{position:relative;}.fd-menu{position:absolute;right:8px;top:40px;z-index:30;display:none;flex-direction:column;gap:2px;min-width:170px;padding:5px;border:1px solid rgba(125,125,125,.5);border-radius:10px;background:var(--card-background-color,#1c1c1c);box-shadow:0 6px 18px rgba(0,0,0,.55);}.fd-mitem{display:block;width:100%;text-align:left;background:none;border:none;cursor:pointer;font-family:inherit;font-size:12.5px;color:var(--primary-text-color,#fff);padding:7px 10px;border-radius:7px;}.fd-mitem:hover{background:rgba(255,230,0,.18);}.fd-mitem.danger{color:#ff9f9f;}.fd-mitem.danger:hover{background:rgba(255,60,60,.2);}.fd-wrap{user-select:text;-webkit-user-select:text;}.fd-grid{user-select:none;-webkit-user-select:none;}.fd-stmsg{font-size:12.5px;font-weight:700;color:#ffe600;opacity:0;transition:opacity .25s;max-width:60%;}.fd-stmsg.on{opacity:1;}.fd-sep{height:1px;background:rgba(125,125,125,.3);margin:14px 0 4px;}`;
     c.appendChild(css);
     const wrap = document.createElement("div");
     wrap.className = "fd-wrap";
@@ -315,8 +309,11 @@ class FlipdotCard extends HTMLElement {
     const stVer = document.createElement("span");
     [dot, stOnline, document.createTextNode("·"), stUpd, document.createTextNode("·"), stVer]
       .forEach((n) => statusRow.appendChild(n));
+    const stMsg = document.createElement("span");  // Speichern/Laden-Meldungen (ehem. Toasts)
+    stMsg.className = "fd-stmsg";
+    statusRow.appendChild(stMsg);
     secStatus.appendChild(statusRow);
-    this._elsStatus = { dot, stOnline, stUpd, stVer };
+    this._elsStatus = { dot, stOnline, stUpd, stVer, stMsg };
 
     const secEditor = mkSection("Pixel-Editor", leftCol), gridbox = document.createElement("div");
     gridbox.className = "fd-gridbox";
@@ -555,6 +552,15 @@ class FlipdotCard extends HTMLElement {
       refreshLayouts();
       this._toast("Layout \u201e" + laySel.value + "\u201c gelöscht");
     });
+    // Optische Trennung: Vorlagen-Speichern/Laden oben, Arbeitsflaeche unten
+    const sep = document.createElement("div");
+    sep.className = "fd-sep";
+    secElem.appendChild(sep);
+    const sepCap = document.createElement("div");
+    sepCap.className = "fd-x";
+    sepCap.style.margin = "8px 0 2px";
+    sepCap.textContent = "Elemente (Arbeitsfl\u00e4che):";
+    secElem.appendChild(sepCap);
     const elemList = document.createElement("div");
     secElem.appendChild(elemList);
     this._elements.forEach((el, i) => elemList.appendChild(this._elemRow(el, i)));

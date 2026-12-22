@@ -8,7 +8,7 @@ global.customElements = dom.window.customElements; global.HTMLElement = dom.wind
 document.elementFromPoint = () => null;
 global.localStorage = { _s: {}, getItem(k){ return this._s[k] ?? null; }, setItem(k,v){ this._s[k] = String(v); }, removeItem(k){ delete this._s[k]; } };
 eval(fs.readFileSync('/workspace/github__PaulSalz__FlipDot-HomeDisplay/dist/flipdot-lib.min.js', 'utf8'));
-eval(fs.readFileSync('/tmp/flipdot-card.new7.min.js', 'utf8'));
+eval(fs.readFileSync('/tmp/flipdot-card.newA.min.js', 'utf8'));
 let bad = 0;
 const ok = (n, c) => { console.log((c?'PASS':'FAIL')+': '+n); if(!c) bad++; };
 let storeCfg = null;
@@ -34,10 +34,10 @@ el.hass = fakeHass();
 await new Promise((r) => setTimeout(r, 250));
 // Toast-Element existiert nach dem ersten Toast
 el._toast('Test');
-let t = el._toastEl;
-ok('Toast im DOM', !!t && t.className.includes('fd-toast'));
-ok('Toast sichtbar (show)', t.classList.contains('show'));
-ok('Toast-Text', t.textContent === 'Test');
+let t = el._elsStatus.stMsg;
+ok('Meldung in Statusleiste', !!t && t.className.includes('fd-stmsg'));
+ok('Meldung sichtbar (on)', t.classList.contains('on'));
+ok('Meldungs-Text', t.textContent === 'Test');
 // Speichern-Button: neue + vorhandene Layouts
 const buttons = [...document.querySelectorAll('button')];
 const save = buttons.find((b) => b.textContent === 'Speichern');
@@ -47,27 +47,27 @@ ok('Speichern-Button gefunden', !!save && !!nameInp && !!sel);
 sel.value = 'Alarm';
 save.click();
 await new Promise((r) => setTimeout(r, 50));
-ok('Alarm-Speichern Toast', t.textContent.includes('Alarm-Vorlage') && t.textContent.includes('ESP'));
+ok('Alarm-Speichern Meldung', el._elsStatus.stMsg.textContent.includes('Alarm-Vorlage') && el._elsStatus.stMsg.textContent.includes('ESP'));
 nameInp.value = 'MeinLayout';
 sel.value = 'Alarm';  // ohne Namen waehlt der Code? nein: Name gewinnt
 save.click();
 await new Promise((r) => setTimeout(r, 50));
-ok('Neues Layout: gespeichert', t.textContent.includes('gespeichert') && t.textContent.includes('MeinLayout'));
+ok('Neues Layout: gespeichert', el._elsStatus.stMsg.textContent.includes('gespeichert') && el._elsStatus.stMsg.textContent.includes('MeinLayout'));
 save.click();
 await new Promise((r) => setTimeout(r, 50));
-ok('Vorhandenes Layout: ueberschrieben', t.textContent.includes('berschrieben') && t.textContent.includes('MeinLayout'));
+ok('Vorhandenes Layout: ueberschrieben', el._elsStatus.stMsg.textContent.includes('berschrieben') && el._elsStatus.stMsg.textContent.includes('MeinLayout'));
 // Laden-Toast
 const load = buttons.find((b) => b.textContent === 'Laden');
 sel.value = 'Alarm';
 load.click();
 await new Promise((r) => setTimeout(r, 50));
-ok("Laden Toast", el._toastEl.textContent.includes('geladen'));
+ok("Laden Toast", el._elsStatus.stMsg.textContent.includes('geladen'));
 // Loeschen-Toast bei Alarm (nicht loeschbar)
 const del = buttons.find((b) => b.textContent === 'L\u00f6schen');
 sel.value = 'Alarm';
 del.click();
 await new Promise((r) => setTimeout(r, 50));
-ok("Alarm-Loeschern", el._toastEl.textContent.includes('feste Vorlage'));
+ok("Alarm-Loeschern", el._elsStatus.stMsg.textContent.includes('feste Vorlage'));
 ok('Alarm existiert noch', el._loadLS('flipdot-layouts', {}).Alarm !== undefined);
 console.log(bad === 0 ? 'ALLE CHECKS PASS' : bad + ' FAIL');
 process.exit(bad ? 1 : 0);
