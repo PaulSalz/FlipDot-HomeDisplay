@@ -192,6 +192,10 @@ globals:
     type: int
     restore_value: false
     initial_value: '255'
+  - id: alert_led_prev_fx
+    type: std::string
+    restore_value: false
+    initial_value: '""'
   - id: clock_last
     type: std::string
     restore_value: false
@@ -526,6 +530,9 @@ script:
           id(alert_led_prev_r) = (int) (lv.get_red() * 255.0f);
           id(alert_led_prev_g) = (int) (lv.get_green() * 255.0f);
           id(alert_led_prev_b) = (int) (lv.get_blue() * 255.0f);
+          const std::string prev_fx =
+              std::string(id(light_esp32_rmt_led_strip_1).get_effect_name());
+          id(alert_led_prev_fx) = prev_fx == "None" ? "" : prev_fx;
           int r = 255, g = 0, b = 0;
           sscanf(id(alert_led_rgb).c_str(), "%d,%d,%d", &r, &g, &b);
           r = std::max(0, std::min(255, r));
@@ -560,7 +567,7 @@ script:
             call.set_red((float) std::max(0, std::min(255, id(alert_led_prev_r))) / 255.0f);
             call.set_green((float) std::max(0, std::min(255, id(alert_led_prev_g))) / 255.0f);
             call.set_blue((float) std::max(0, std::min(255, id(alert_led_prev_b))) / 255.0f);
-            call.set_effect("");
+            call.set_effect(id(alert_led_prev_fx));  // alten Effekt zurueckholen
             call.perform();
           } else {
             auto call = id(light_esp32_rmt_led_strip_1).turn_off();
