@@ -355,7 +355,12 @@ class FlipdotCard extends HTMLElement {
     // Malstriche (Entprellung 400 ms) duerfen nicht verloren gehen.
     const prevPaintEl = this._paintEl;
     this._paintEl = null;
-    for (const pel of this._elements) if (pel.t === "paint") this._paintEl = pel;
+    for (const pel of this._elements)
+      if (pel.t === "paint") {
+        // Migration: alte Versaetze einbacken -> Ebene wieder voll bemalbar
+        if (pel.x || pel.y) this._bakePaintShift(pel, pel.x || 0, pel.y || 0);
+        this._paintEl = pel;
+      }
     if (this._paintEl) {
       if (prevPaintEl === this._paintEl && this._paint && this._paint.length === this._rows &&
           this._paint[0] && this._paint[0].length === this._cols) {
@@ -778,9 +783,17 @@ class FlipdotCard extends HTMLElement {
       row1.appendChild(l);
     };
     mkLbl("X:");
-    row1.appendChild(this._num(el.x, (v) => { el.x = v; this._saveElements(); this._redrawGrid(); }));
+    row1.appendChild(this._num(el.x, (v) => {
+      if (el.t === "paint") { this._bakePaintShift(el, v - (el.x || 0), 0); }
+      else el.x = v;
+      this._saveElements(); this._redrawGrid();
+    }));
     mkLbl("Y:");
-    row1.appendChild(this._num(el.y, (v) => { el.y = v; this._saveElements(); this._redrawGrid(); }));
+    row1.appendChild(this._num(el.y, (v) => {
+      if (el.t === "paint") { this._bakePaintShift(el, 0, v - (el.y || 0)); }
+      else el.y = v;
+      this._saveElements(); this._redrawGrid();
+    }));
     const isBmp = el.t === "bmp";
     const isPaint = el.t === "paint";
     if (!isPaint) {
@@ -1111,6 +1124,29 @@ class FlipdotCard extends HTMLElement {
   }
 
   // Aktive Paint-Ebene sicherstellen (bei erstem Malstreich anlegen).
+  // Verschieben einer Paint-Ebene direkt in die Pixel "einbacken":
+  // Der Inhalt wandert um (dx,dy), der Ursprung bleibt (0,0) - dadurch ist
+  // JEDER Pixel des Rasters immer bemalbar und sofort sichtbar (keine
+  // unbemalbaren Streifen mehr bei verschobenen Ebenen).
+  _bakePaintShift(el, dx, dy) {
+    const L = window.FLIPDOT_LIB;
+    if (!L) return;
+    const live = el === this._paintEl && this._paint && this._paint.length === this._rows;
+    const grid = live ? this._paint : L.parseHex(el.hex || [], this._cols, this._rows);
+    const g = [];
+    for (let y = 0; y < this._rows; y++) {
+      g.push([]);
+      for (let x = 0; x < this._cols; x++) {
+        const sy = y - dy, sx = x - dx;
+        g[y][x] = (sy >= 0 && sy < this._rows && sx >= 0 && sx < this._cols)
+          ? !!grid[sy][sx] : false;
+      }
+    }
+    el.hex = L.hexRows(g, this._cols, this._rows);
+    el.x = 0; el.y = 0;
+    if (live) this._paint = g;
+  }
+
   _ensurePaintEl() {
     if (this._paintEl) return this._paintEl;
     const empty = [];
