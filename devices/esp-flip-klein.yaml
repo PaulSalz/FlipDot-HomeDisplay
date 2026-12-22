@@ -83,6 +83,19 @@ api:
             }
             id(alert_hex) = s;
 
+    # Action 1: LED-Modus (Farbe, Helligkeit, Effekt) setzen -
+    # greift ab dem naechsten Start der Action.
+    - action: set_alert_led
+      variables:
+        rgb: string
+        brightness: int
+        effect: string
+      then:
+        - lambda: |-
+            id(alert_led_rgb) = rgb;
+            id(alert_led_brightness) = brightness;
+            id(alert_led_effect) = effect;
+
 external_components:
   - source:
       type: local
@@ -145,6 +158,40 @@ globals:
     type: std::string
     restore_value: false
     initial_value: '"fffffff00000000000000000811c70208322882081229820811ca8208122c82001228800839c70200000000000000000000000000fffffff0"' 
+  # Action 1: LED-Modus waehrend der Action (von der Karte per set_alert_led)
+  - id: alert_led_rgb
+    type: std::string
+    restore_value: false
+    initial_value: '"255,0,0"'
+  - id: alert_led_brightness
+    type: int
+    restore_value: false
+    initial_value: '255'
+  - id: alert_led_effect
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  # LED-Zustand vor der Action (wird danach wiederhergestellt)
+  - id: alert_led_prev_on
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: alert_led_prev_bright
+    type: int
+    restore_value: false
+    initial_value: '255'
+  - id: alert_led_prev_r
+    type: int
+    restore_value: false
+    initial_value: '255'
+  - id: alert_led_prev_g
+    type: int
+    restore_value: false
+    initial_value: '255'
+  - id: alert_led_prev_b
+    type: int
+    restore_value: false
+    initial_value: '255'
   - id: clock_last
     type: std::string
     restore_value: false
@@ -471,6 +518,32 @@ script:
   - id: script_alert_180
     then:
       - lambda: id(alert_active) = true;
+      - lambda: |-
+          // LED-Zustand vor der Action sichern, dann Action-LED setzen
+          auto &lv = id(light_esp32_rmt_led_strip_1).current_values;
+          id(alert_led_prev_on) = lv.is_on();
+          id(alert_led_prev_bright) = (int) (lv.get_brightness() * 255.0f);
+          id(alert_led_prev_r) = (int) (lv.get_red() * 255.0f);
+          id(alert_led_prev_g) = (int) (lv.get_green() * 255.0f);
+          id(alert_led_prev_b) = (int) (lv.get_blue() * 255.0f);
+          int r = 255, g = 0, b = 0;
+          sscanf(id(alert_led_rgb).c_str(), "%d,%d,%d", &r, &g, &b);
+          r = std::max(0, std::min(255, r));
+          g = std::max(0, std::min(255, g));
+          b = std::max(0, std::min(255, b));
+          const int br = std::max(1, std::min(255, id(alert_led_brightness)));
+          auto call = id(light_esp32_rmt_led_strip_1).turn_on();
+          call.set_brightness((float) br / 255.0f);
+          call.set_red((float) r / 255.0f);
+          call.set_green((float) g / 255.0f);
+          call.set_blue((float) b / 255.0f);
+          call.set_effect("");
+          call.perform();
+          if (!id(alert_led_effect).empty()) {
+            auto call2 = id(light_esp32_rmt_led_strip_1).turn_on();
+            call2.set_effect(id(alert_led_effect));
+            call2.perform();
+          }
       - repeat:
           count: !lambda "return (int) std::lround(id(alert_count).state);"
           then:
@@ -480,6 +553,19 @@ script:
             - delay: !lambda "return (uint32_t) std::max(100, (int) std::lround(id(alert_speed).state / 2.0));"
       - lambda: |-
           id(alert_active) = false;
+          // LED nach der Action wiederherstellen
+          if (id(alert_led_prev_on)) {
+            auto call = id(light_esp32_rmt_led_strip_1).turn_on();
+            call.set_brightness((float) std::max(1, std::min(255, id(alert_led_prev_bright))) / 255.0f);
+            call.set_red((float) std::max(0, std::min(255, id(alert_led_prev_r))) / 255.0f);
+            call.set_green((float) std::max(0, std::min(255, id(alert_led_prev_g))) / 255.0f);
+            call.set_blue((float) std::max(0, std::min(255, id(alert_led_prev_b))) / 255.0f);
+            call.set_effect("");
+            call.perform();
+          } else {
+            auto call = id(light_esp32_rmt_led_strip_1).turn_off();
+            call.perform();
+          }
           auto *d = id(flip_display);
           const int W = ${disp_width}, H = ${disp_height};
           const size_t need = ((size_t) W * H + 7) / 8;

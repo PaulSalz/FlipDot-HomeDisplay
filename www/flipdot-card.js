@@ -21,6 +21,7 @@ class FlipdotCard extends HTMLElement {
       alert_bmp_service: "esp_flip_klein_set_alert_bitmap",
       alert_count: "number.flip_klein_alert_count",
       alert_speed: "number.flip_klein_alert_speed",
+      action_led_service: "esp_flip_klein_set_alert_led",
     };
   }
 
@@ -42,6 +43,9 @@ class FlipdotCard extends HTMLElement {
     this._alertCfg = this._loadLS("flipdot-alert", {});
     if (!this._alertCfg.count) this._alertCfg.count = 5;
     if (!this._alertCfg.speed) this._alertCfg.speed = 600;
+    // LED-Modus während der Action (Farbe, Helligkeit, Effekt)
+    if (!this._alertCfg.led)
+      this._alertCfg.led = { rgb: "255,0,0", brightness: 255, effect: "" };
     this._elements = this._elements.filter((e) => e.t !== "alert");  // Migration
     // Feste Layout-Vorlage "Action 1" (Inhalt des Start-Buttons), nicht loeschbar
     const layouts0 = this._loadLS("flipdot-layouts", {});
@@ -185,7 +189,11 @@ class FlipdotCard extends HTMLElement {
       layouts["Action 1"] = this._loadLS("flipdot-layouts", {})["Action 1"];
     this._saveLS("flipdot-layouts", layouts);
     this._saveLS("flipdot-bmps", d.bmps || {});
-    this._alertCfg = d.alert && d.alert.count ? d.alert : this._alertCfg;
+    if (d.alert && d.alert.count) {
+      const led0 = this._alertCfg && this._alertCfg.led;
+      this._alertCfg = d.alert;
+      if (!this._alertCfg.led && led0) this._alertCfg.led = led0;
+    }
     this._saveLS("flipdot-alert", this._alertCfg);
     this._saveLS("flipdot-elements", this._elements);
     this._applyingCloud = false;
@@ -728,6 +736,69 @@ class FlipdotCard extends HTMLElement {
     spdLbl.className = "fd-lbl";
     spdLbl.textContent = "ms";
     alarmRow.appendChild(spdLbl);
+
+    // LED-Modus während der Action: Farbe, Helligkeit, Effekt.
+    // Greift ab dem naechsten Start der Action (der ESP setzt die LED
+    // zu Aktionsbeginn und stellt danach den alten Zustand wieder her).
+    const led = this._alertCfg.led ||
+      (this._alertCfg.led = { rgb: "255,0,0", brightness: 255, effect: "" });
+    const ledLbl = document.createElement("span");
+    ledLbl.className = "fd-lbl";
+    ledLbl.textContent = "LED:";
+    ledLbl.style.marginLeft = "12px";
+    alarmRow.appendChild(ledLbl);
+    const colIn = document.createElement("input");
+    colIn.type = "color";
+    colIn.className = "fd-in";
+    colIn.title = "LED-Farbe während der Action";
+    colIn.style.width = "42px";
+    colIn.style.height = "34px";
+    colIn.style.padding = "2px";
+    colIn.value = "#" + led.rgb.split(",").map((n) =>
+      Math.max(0, Math.min(255, Number(n) || 0)).toString(16).padStart(2, "0")).join("");
+    colIn.addEventListener("change", () => {
+      const v = colIn.value.replace("#", "");
+      led.rgb = [0, 2, 4].map((i) => String(parseInt(v.substr(i, 2), 16) || 0)).join(",");
+      this._saveLS("flipdot-alert", this._alertCfg);
+      this._syncAlertCfg();
+    });
+    alarmRow.appendChild(colIn);
+    const briIn = document.createElement("input");
+    briIn.type = "number";
+    briIn.className = "fd-in fd-num";
+    briIn.min = 1; briIn.max = 255; briIn.value = led.brightness || 255;
+    briIn.title = "LED-Helligkeit während der Action";
+    briIn.style.width = "56px";
+    briIn.addEventListener("change", () => {
+      led.brightness = Math.max(1, Math.min(255, Number(briIn.value) || 255));
+      this._saveLS("flipdot-alert", this._alertCfg);
+      this._syncAlertCfg();
+    });
+    alarmRow.appendChild(briIn);
+    const fxLbl = document.createElement("span");
+    fxLbl.className = "fd-lbl";
+    fxLbl.textContent = "Effekt";
+    alarmRow.appendChild(fxLbl);
+    const fxSel = document.createElement("select");
+    fxSel.className = "fd-in";
+    fxSel.title = "LED-Effekt während der Action (Effektliste vom Licht)";
+    fxSel.style.width = "118px";
+    const fxState = this.hass && this.hass.states[this._cfg.light_entity];
+    const fxList = (fxState && fxState.attributes && fxState.attributes.effect_list) || [];
+    const fxOpts = [""].concat(fxList);
+    for (const o of fxOpts) {
+      const op = document.createElement("option");
+      op.value = o;
+      op.textContent = o === "" ? "(kein Effekt)" : o;
+      fxSel.appendChild(op);
+    }
+    fxSel.value = led.effect && fxOpts.indexOf(led.effect) >= 0 ? led.effect : "";
+    fxSel.addEventListener("change", () => {
+      led.effect = fxSel.value;
+      this._saveLS("flipdot-alert", this._alertCfg);
+      this._syncAlertCfg();
+    });
+    alarmRow.appendChild(fxSel);
 
     const secLed = mkSection("LED", rightCol);
     if (customElements.get("hui-tile-card")) {
@@ -1307,6 +1378,13 @@ class FlipdotCard extends HTMLElement {
     if (sp && Number(sp.state) !== Number(this._alertCfg.speed || 600))
       this.hass.callService("number", "set_value",
         { entity_id: this._cfg.alert_speed, value: Number(this._alertCfg.speed || 600) });
+    // LED-Modus (greift ab dem naechsten Action-Start)
+    const led = this._alertCfg.led ||
+      (this._alertCfg.led = { rgb: "255,0,0", brightness: 255, effect: "" });
+    if (this._cfg.action_led_service)
+      this.hass.callService("esphome", this._cfg.action_led_service, {
+        rgb: led.rgb, brightness: Number(led.brightness) || 255, effect: led.effect || "",
+      });
   }
 
   _sendBitmap() {
