@@ -1133,11 +1133,25 @@ class FlipdotCard extends HTMLElement {
     if (!L) return;
     const live = el === this._paintEl && this._paint && this._paint.length === this._rows;
     const grid = live ? this._paint : L.parseHex(el.hex || [], this._cols, this._rows);
+    // Verschieben am Display-Rand klemmen: Nichts kann (und geht dadurch
+    // auch nichts) ueber den Rand hinausgeschoben werden.
+    let minX = this._cols, maxX = -1, minY = this._rows, maxY = -1;
+    grid.forEach((row, y) => row.forEach((v, x) => {
+      if (v) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    }));
+    let ddx = dx, ddy = dy;
+    if (maxX >= 0) {  // nur wenn ueberhaupt Pixel gesetzt sind
+      ddx = Math.max(Math.min(ddx, this._cols - 1 - maxX), -minX);
+      ddy = Math.max(Math.min(ddy, this._rows - 1 - maxY), -minY);
+    } else {
+      ddx = 0; ddy = 0;
+    }
+    if ((ddx || ddy) && (ddx !== dx || ddy !== dy)) this._toast("Verschoben bis zum Display-Rand");
     const g = [];
     for (let y = 0; y < this._rows; y++) {
       g.push([]);
       for (let x = 0; x < this._cols; x++) {
-        const sy = y - dy, sx = x - dx;
+        const sy = y - ddy, sx = x - ddx;
         g[y][x] = (sy >= 0 && sy < this._rows && sx >= 0 && sx < this._cols)
           ? !!grid[sy][sx] : false;
       }
