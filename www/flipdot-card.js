@@ -240,7 +240,9 @@ class FlipdotCard extends HTMLElement {
     }, 30000);
   }
   _clearSubs() {
-    (this._subs || []).forEach((u) => u());
+    (this._subs || []).forEach((u) => {
+      try { u(); } catch (e) { /* Verbindung evtl. weg - nicht blockieren */ }
+    });
     this._subs = [];
   }
 
@@ -901,17 +903,26 @@ class FlipdotCard extends HTMLElement {
       if (el.t === "tpl") copy.result = el.result;
       copy.x = Math.min((el.x || 0) + 2, this._cols - 1);
       copy.y = Math.min((el.y || 0) + 2, this._rows - 1);
-      this._elements.splice(idx + 1, 0, copy);
+      // Index frisch suchen: Elemente koennen seit dem Render dazugekommen
+      // sein (Auto-Paint-Ebene), ein alter idx wuerde daneben greifen.
+      const ci = this._elements.indexOf(el);
+      this._elements.splice(ci + 1, 0, copy);
       this._saveElements();
       this._render();
     });
     mkItem("Auf Standard zurücksetzen", () => {
-      this._elements[idx] = this._elemDefault(el.t);
+      const ri = this._elements.indexOf(el);
+      if (ri < 0) return;
+      this._elements[ri] = this._elemDefault(el.t);
       this._saveElements();
       this._render();
     });
     mkItem("Löschen", () => {
-      this._elements.splice(idx, 1);
+      // Element-Objekt statt gerendertem Index: Malen legt ohne Neu-Render
+      // neue Elemente an, ein alter idx loeschte das falsche/nichts.
+      const di = this._elements.indexOf(el);
+      if (di < 0) return;
+      this._elements.splice(di, 1);
       this._saveElements();
       this._clearSubs();
       if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
@@ -920,7 +931,13 @@ class FlipdotCard extends HTMLElement {
     }, "danger");
     menuBtn.addEventListener("click", () => {
       const open = menu.style.display !== "flex";
-      if (this._openMenu && this._openMenu !== menu) this._openMenu.style.display = "none";
+      if (this._openMenu && this._openMenu !== menu) {
+        if (this._openMenu._fdClose)
+          document.removeEventListener("pointerdown", this._openMenu._fdClose);
+        this._openMenu.style.display = "none";
+      }
+      if (!open && menu._fdClose)
+        document.removeEventListener("pointerdown", menu._fdClose);
       menu.style.display = open ? "flex" : "none";
       this._openMenu = open ? menu : null;
       if (open) {
@@ -931,6 +948,7 @@ class FlipdotCard extends HTMLElement {
             document.removeEventListener("pointerdown", close);
           }
         };
+        menu._fdClose = close;
         document.addEventListener("pointerdown", close);
       }
     });
