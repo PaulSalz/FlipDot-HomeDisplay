@@ -79,24 +79,22 @@ rows: 16
 `cols/rows` werden ohnehin automatisch aus `sensor.flip_klein_display_info`
 gelesen.
 
-### 4. Alte Layouts/Gemalte Pixel mitnehmen (optional)
+### 4. Layouts/Gemalte Pixel sind automatisch ueberall gleich (Cloud-Sync)
 
-Elemente, Layouts und gemalte Pixel liegen **im Browser (localStorage)** der alten
-Instanz — sie sind nicht auf dem ESP gespeichert. Zum Mitnehmen:
+Elemente, Layouts (inkl. der Alarm-Vorlage), Grafiken und die Blink-Einstellungen
+werden seit der Cloud-Sync-Version nicht mehr nur im Browser gespeichert: Die
+Karte legt ein verstecktes Dashboard **"Flipdot Sync"** (`flipdot-store`) in
+der jeweiligen Instanz an und schreibt den Stand dorthin (entprellt). Jedes
+Geraet - Handy, Laptop, zweite Instanz - laedt diesen Stand beim Oeffnen und
+alle 30 s erneut. Kein manuelles Kopieren mehr noetig.
 
-1. Im **alten** Dashboard: Elemente → Layout → „Speichern" (Name z.B. `Umzug`).
-2. Browser-DevTools (F12) → Konsole der alten Instanz:
-   ```js
-   copy(localStorage.getItem("flipdot-layouts"))
-   ```
-3. In der **neuen** Instanz (gleiche Konsole, gleiche Dashboard-Seite):
-   ```js
-   localStorage.setItem("flipdot-layouts", "…einfügen…");
-   ```
-   dann Strg+F5 und im Dashboard: Layout „Umzug" → „Laden".
-
-Elemente ohne Layout-Umweg: `copy(localStorage.getItem("flipdot-elements"))` →
-`localStorage.setItem("flipdot-elements", …)`.
+- Voraussetzung: Storage-Modus-Dashboards (Standard) und Admin-Zugriff fuer den
+  Lovelace-API-Aufruf; sonst greift der localStorage-Fallback (pro Browser).
+- Der Sync ist **pro Instanz**: Haupt- und zweite Instanz haben je ihr eigenes
+  "Flipdot Sync"-Dashboard. Fuer einen Umzug zwischen Instanzen einmalig
+  uebernehmen (Elemente -> Layout speichern -> in der anderen Instanz laden).
+- Alarm: Nach jeder Synchronisierung wird die Alarm-Bitmap automatisch an den
+  ESP gepusht - der !180!-Button zeigt auf jedem Geraet dasselbe.
 
 ---
 
