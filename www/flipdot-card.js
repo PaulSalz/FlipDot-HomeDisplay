@@ -355,12 +355,7 @@ class FlipdotCard extends HTMLElement {
     // Malstriche (Entprellung 400 ms) duerfen nicht verloren gehen.
     const prevPaintEl = this._paintEl;
     this._paintEl = null;
-    for (const pel of this._elements)
-      if (pel.t === "paint") {
-        // Migration: alte Versaetze einbacken -> Ebene wieder voll bemalbar
-        if (pel.x || pel.y) this._bakePaintShift(pel, pel.x || 0, pel.y || 0);
-        this._paintEl = pel;
-      }
+    for (const pel of this._elements) if (pel.t === "paint") this._paintEl = pel;
     if (this._paintEl) {
       if (prevPaintEl === this._paintEl && this._paint && this._paint.length === this._rows &&
           this._paint[0] && this._paint[0].length === this._cols) {
@@ -784,19 +779,13 @@ class FlipdotCard extends HTMLElement {
     };
     mkLbl("X:");
     row1.appendChild(this._num(el.x, (v) => {
-      if (el.t === "paint") {
-        this._bakePaintShift(el, v - (el.x || 0), 0);
-        this._saveElements();
-        this._render();  // X/Y zeigen danach wieder 0 -> jede Eingabe = neuer Schritt
-      } else { el.x = v; this._saveElements(); this._redrawGrid(); }
+      el.x = v;  // Paint: reiner Versatz - Pixel bleiben auch ausserhalb erhalten
+      this._saveElements(); this._redrawGrid();
     }));
     mkLbl("Y:");
     row1.appendChild(this._num(el.y, (v) => {
-      if (el.t === "paint") {
-        this._bakePaintShift(el, 0, v - (el.y || 0));
-        this._saveElements();
-        this._render();  // X/Y zeigen danach wieder 0 -> jede Eingabe = neuer Schritt
-      } else { el.y = v; this._saveElements(); this._redrawGrid(); }
+      el.y = v;
+      this._saveElements(); this._redrawGrid();
     }));
     const isBmp = el.t === "bmp";
     const isPaint = el.t === "paint";
@@ -1123,48 +1112,11 @@ class FlipdotCard extends HTMLElement {
       for (let x = 0; x < this._cols; x++) {
         const cell = this._cells[y * this._cols + x];
         cell.classList.toggle("on", !!this._elemOn[y][x]);
-        cell.dataset.p = (this._paint && this._paint[y] && this._paint[y][x]) ? "1" : "0";
+        cell.dataset.p = this._elemOn[y][x] ? "1" : "0";  // zusammengesetzt: an = loeschen, aus = malen
       }
   }
 
   // Aktive Paint-Ebene sicherstellen (bei erstem Malstreich anlegen).
-  // Verschieben einer Paint-Ebene direkt in die Pixel "einbacken":
-  // Der Inhalt wandert um (dx,dy), der Ursprung bleibt (0,0) - dadurch ist
-  // JEDER Pixel des Rasters immer bemalbar und sofort sichtbar (keine
-  // unbemalbaren Streifen mehr bei verschobenen Ebenen).
-  _bakePaintShift(el, dx, dy) {
-    const L = window.FLIPDOT_LIB;
-    if (!L) return;
-    const live = el === this._paintEl && this._paint && this._paint.length === this._rows;
-    const grid = live ? this._paint : L.parseHex(el.hex || [], this._cols, this._rows);
-    // Verschieben am Display-Rand klemmen: Nichts kann (und geht dadurch
-    // auch nichts) ueber den Rand hinausgeschoben werden.
-    let minX = this._cols, maxX = -1, minY = this._rows, maxY = -1;
-    grid.forEach((row, y) => row.forEach((v, x) => {
-      if (v) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-    }));
-    let ddx = dx, ddy = dy;
-    if (maxX >= 0) {  // nur wenn ueberhaupt Pixel gesetzt sind
-      ddx = Math.max(Math.min(ddx, this._cols - 1 - maxX), -minX);
-      ddy = Math.max(Math.min(ddy, this._rows - 1 - maxY), -minY);
-    } else {
-      ddx = 0; ddy = 0;
-    }
-    if ((ddx || ddy) && (ddx !== dx || ddy !== dy)) this._toast("Verschoben bis zum Display-Rand");
-    const g = [];
-    for (let y = 0; y < this._rows; y++) {
-      g.push([]);
-      for (let x = 0; x < this._cols; x++) {
-        const sy = y - ddy, sx = x - ddx;
-        g[y][x] = (sy >= 0 && sy < this._rows && sx >= 0 && sx < this._cols)
-          ? !!grid[sy][sx] : false;
-      }
-    }
-    el.hex = L.hexRows(g, this._cols, this._rows);
-    el.x = 0; el.y = 0;
-    if (live) this._paint = g;
-  }
-
   _ensurePaintEl() {
     if (this._paintEl) return this._paintEl;
     const empty = [];
@@ -1212,16 +1164,46 @@ class FlipdotCard extends HTMLElement {
   }
 
   _applyPaint(cell) {
+    const L = window.FLIPDOT_LIB;
+    if (!L) return;
     const x = Number(cell.dataset.x), y = Number(cell.dataset.y);
-    this._ensurePaintEl();
-    const el = this._paintEl;
-    const lx = x - (el.x || 0), ly = y - (el.y || 0);
-    // Ausserhalb der (verschobenen) Ebene wird nicht gemalt.
-    if (lx < 0 || ly < 0 || lx >= this._cols || ly >= this._rows) return;
-    this._paint[ly][lx] = this._painting;
-    cell.dataset.p = this._painting ? "1" : "0";
-    cell.classList.toggle("on", !!(this._painting || this._elemOn[y][x]));
+    // Alle Paint-Ebenen, die diesen Display-Pixel (mit ihrem Versatz) ueberdecken
+    const covering = this._elements.filter((t) => {
+      if (t.t !== "paint") return false;
+      const lx = x - (t.x || 0), ly = y - (t.y || 0);
+      return lx >= 0 && lx < this._cols && ly >= 0 && ly < this._rows;
+    });
+    if (this._painting) {
+      // Setzen: bevorzugt die aktive Ebene, sonst die verschobenste (spezifischste),
+      // sonst neue Basis-Ebene anlegen -> JEder Pixel ist immer bemalbar.
+      let target = covering.includes(this._paintEl) ? this._paintEl
+        : covering.find((t) => t.x || t.y) || covering[0];
+      if (!target) {
+        const empty = [];
+        for (let yy = 0; yy < this._rows; yy++)
+          empty.push(new Array(this._cols).fill(false));
+        target = { t: "paint", x: 0, y: 0, hex: L.hexRows(empty, this._cols, this._rows) };
+        this._elements.push(target);
+        this._paintElPending = true;  // nach dem Strich einmal neu rendern
+      }
+      this._setPaintPixel(target, x - (target.x || 0), y - (target.y || 0), true);
+    } else {
+      // Loeschen: in allen ueberdeckenden Ebenen rausschreiben
+      covering.forEach((t) =>
+        this._setPaintPixel(t, x - (t.x || 0), y - (t.y || 0), false));
+    }
     this._savePaintSoon();
+    this._redrawGrid();
+  }
+  _setPaintPixel(t, lx, ly, val) {
+    const L = window.FLIPDOT_LIB;
+    if (t === this._paintEl && this._paint && this._paint.length === this._rows) {
+      this._paint[ly][lx] = val;  // Live-Grid der aktiven Ebene
+    } else {
+      const g = L.parseHex(t.hex || [], this._cols, this._rows);
+      g[ly][lx] = val;
+      t.hex = L.hexRows(g, this._cols, this._rows);
+    }
   }
 
   // Vom letzten gemalten Pixel eine durchgehende Linie zur Zielzelle ziehen,
