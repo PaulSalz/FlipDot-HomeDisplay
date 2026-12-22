@@ -33,7 +33,15 @@ Die neue Instanz holt sich alle Entities direkt vom Gerät — kein Neubau, kein
 > Verbindungen. Für OTA-Updates sollte aber immer nur **eine** Instanz mit
 > Builder zuständig sein (sonst Konflikt beim Flashen).
 
-### 2. Karte einbinden — eine Datei, ein Eintrag
+### 2. Karte einbinden — Marketplace (am einfachsten)
+
+Einstellungen → Marketplace → „Benutzerdefinierte Repositorys" →
+`PaulSalz/FlipDot-HomeDisplay` hinzufügen (Kategorie **Lovelace**) →
+„Herunterladen". Die Ressource
+`/hacsfiles/FlipDot-HomeDisplay/flipdot-bundle.min.js` wird automatisch
+registriert (Storage-Modus), danach Strg+F5. Fertig — weiter bei Schritt 3.
+
+### 2b. Alternativ: Karte manuell einbinden — eine Datei, ein Eintrag
 
 1. `dist/flipdot-bundle.min.js` aus diesem Repo nach **`/config/www/`** der neuen
    Instanz kopieren (File editor, SSH, Samba — wie auch immer du dort Dateien

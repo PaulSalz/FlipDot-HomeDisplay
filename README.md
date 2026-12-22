@@ -68,10 +68,23 @@ Displaygröße und Pins im `substitutions`-Block anpassen und Install
 
 ### 3. Lovelace-Karte
 
-1. `www/flipdot-card.js` nach `/config/www/flipdot-card.js` kopieren
-2. Einstellungen → Dashboards → Ressourcen: `/local/flipdot-card.js`
+**Variante 1 – Marketplace (HACS), am einfachsten:**
+
+1. Einstellungen → Marketplace → rechts unten „Benutzerdefinierte Repositorys"
+   → Repository `PaulSalz/FlipDot-HomeDisplay` hinzufügen (Kategorie
+   **Lovelace**) → „Herunterladen".
+2. Die Ressource `/hacsfiles/FlipDot-HomeDisplay/flipdot-bundle.min.js` wird
+   automatisch registriert (Storage-Modus) – Bundle enthält Karte + Bibliothek.
+3. Browser-Cache leeren (Strg+F5), dann Karte ins Dashboard.
+
+**Variante 2 – manuell:**
+
+1. `dist/flipdot-bundle.min.js` nach `/config/www/flipdot-bundle.min.js` kopieren
+2. Einstellungen → Dashboards → Ressourcen: `/local/flipdot-bundle.min.js`
    als **JavaScript-Modul** hinzufügen
-3. Dashboard im YAML-Modus:
+3. Browser-Cache leeren (Strg+F5)
+
+**Dashboard (beide Varianten):**
 
 ```yaml
 views:
