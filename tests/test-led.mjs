@@ -1,4 +1,4 @@
-// Test: Action 1 LED-Modus (Farbe, Helligkeit, Effekt) in der Karte
+// Test: Action 1 LED-Modus ueber die Fake-Lampe (light.flip_klein_action_1_led)
 import fs from 'fs';
 import { createRequire } from 'module';
 const require = createRequire('/tmp/bundletest/');
@@ -12,7 +12,7 @@ eval(fs.readFileSync(new URL('../dist/flipdot-card.min.js', import.meta.url), 'u
 let bad = 0;
 const ok = (n, c) => { console.log((c?'PASS':'FAIL')+': '+n); if(!c) bad++; };
 const calls = [];
-const fakeHass = () => ({ states: {
+const states = {
   'sensor.flip_klein_display_info': { state: '28x16' },
   'update.esp_flip_klein_firmware': { state: 'off', attributes: {} },
   'switch.flip_klein_display_clock': { state: 'off' },
@@ -20,14 +20,13 @@ const fakeHass = () => ({ states: {
   'number.flip_klein_display_update_interval': { state: '5' },
   'number.flip_klein_alert_count': { state: '5' },
   'number.flip_klein_alert_speed': { state: '600' },
-  'light.flip_klein_esp_led_strip1': { state: 'on',
-    attributes: { effect_list: ['Twinkle', 'Rainbow', 'Pulse'] } },
-  }, callService: (dom1, svc, data) => { calls.push({ dom1, svc, data }); },
-  services: { esphome: {
-    'esp_flip_klein_set_alert_led': {},
-    'esp_flip_klein_set_alert_bitmap': {},
-    'esp_flip_klein_draw_bitmap': {},
-  } },
+  'light.flip_klein_action_1_led': { state: 'on', attributes: {
+    rgb_color: [255, 0, 0], brightness: 128, effect: 'Rainbow',
+    effect_list: ['Pulse', 'Flicker', 'Random'] } },
+};
+const fakeHass = (opt = {}) => ({ states,
+  callService: (dom1, svc, data) => { calls.push({ dom1, svc, data }); },
+  services: { esphome: opt.noLedSvc ? {} : { 'esp_flip_klein_set_alert_led': {} } },
   callWS: async (m) => { if (m.type === 'lovelace/config') throw new Error('none'); if (m.type === 'lovelace/dashboards/create') return {}; if (m.type === 'lovelace/config/save') return {}; },
   connection: { subscribeMessage: async () => () => {} } });
 const card = document.createElement('flipdot-card');
@@ -36,67 +35,72 @@ document.body.appendChild(card);
 card.hass = fakeHass();
 await new Promise((r) => setTimeout(r, 300));
 
-// 1) Stub-Konfiguration enthält den LED-Service
-ok('Stub: action_led_service', card._cfg.action_led_service === 'esp_flip_klein_set_alert_led');
+// 1) Stub
+ok('Stub: action_led_entity', card._cfg.action_led_entity === 'light.flip_klein_action_1_led');
 
-// 2) LED-Defaults
-ok('LED-Default rgb 255,0,0', card._alertCfg.led.rgb === '255,0,0');
-ok('LED-Default brightness 255', card._alertCfg.led.brightness === 255);
-ok('LED-Default effect leer', card._alertCfg.led.effect === '');
+// 2) UI: kein rohes Farb-/Helligkeits-Input, kein Effekt-Select mehr
+ok('Kein Farb-Input mehr', ![...document.querySelectorAll('input[type="color"]')].length);
+ok('Kein Effekt-Select mehr', ![...document.querySelectorAll('select')].some((s) =>
+  [...s.options].some((o) => o.value === 'Rainbow')));
 
-// 3) UI in der Action-1-Zeile: Farb-, Helligkeits-Input + Effekt-Select
-const colInp = [...document.querySelectorAll('input[type="color"]')][0];
-ok('Farb-Input vorhanden', !!colInp);
-ok('Farb-Default #ff0000', colInp && colInp.value === '#ff0000');
-const nums = [...document.querySelectorAll('input[type="number"]')];
-const briInp = nums.find((i) => i.min === '1' && i.max === '255');
-ok('Helligkeits-Input (1..255, Wert 255)', briInp && briInp.value === '255');
-const fxSel = [...document.querySelectorAll('select')].find((s) =>
-  [...s.options].some((o) => o.value === 'Rainbow'));
-ok('Effekt-Select mit Effektliste', !!fxSel);
-ok('Effekt-Optionen: keiner + 3 Effekte', fxSel && fxSel.options.length === 4);
-ok('Effekt-Default (kein Effekt)', fxSel && fxSel.value === '');
+// 3) Chip zeigt Zustand der Fake-Lampe
+const chip = card._ledChip;
+ok('LED-Chip vorhanden', !!chip);
+ok('Chip zeigt Helligkeit 50%', chip && chip.textContent.indexOf('50%') >= 0);
+ok('Chip zeigt Effekt', chip && chip.textContent.indexOf('Rainbow') >= 0);
+ok('Chip Hintergrund rot', chip && /255,\s*0,\s*0/.test(chip.style.background));
 
-// 4) Farbe aendern -> Service-Aufruf + Persistenz
-if (colInp) {
-  colInp.value = '#00ff80';
-  colInp.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-}
-const ledCall = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').pop();
-ok('set_alert_led mit rgb 0,255,128', ledCall && ledCall.data.rgb === '0,255,128');
-ok('Persistenz in flipdot-alert', JSON.parse(localStorage.getItem('flipdot-alert')).led.rgb === '0,255,128');
+// 4) Chip-Klick -> hass-more-info mit Fake-Lampe
+let moreInfo = null;
+card.addEventListener('hass-more-info', (e) => { moreInfo = e.detail; });
+if (chip) chip.click();
+ok('hass-more-info mit Fake-Lampe', moreInfo && moreInfo.entityId === 'light.flip_klein_action_1_led');
 
-// 5) Effekt waehlen -> Service mit Effekt
-if (fxSel) {
-  fxSel.value = 'Rainbow';
-  fxSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-}
-const ledCall2 = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').pop();
-ok('set_alert_led mit Effekt Rainbow', ledCall2 && ledCall2.data.effect === 'Rainbow');
-ok('Brightness im Payload 255', ledCall2 && ledCall2.data.brightness === 255);
-
-// 6) Helligkeit aendern -> begrenzt + im Payload
-if (briInp) {
-  briInp.value = '999';
-  briInp.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-}
-const ledCall3 = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').pop();
-ok('Helligkeit auf 255 begrenzt', ledCall3 && ledCall3.data.brightness === 255);
-
-// 7) Cloud-Apply ohne LED-Angabe haelt lokale LED-Config
-const ledBefore = JSON.stringify(card._alertCfg.led);
-card._cloudApply({ elements: [], layouts: {}, bmps: {},
-  alert: { count: 7, speed: 400 }, ts: 1 });
-ok('Cloud-Apply uebernimmt LED-Config', JSON.stringify(card._alertCfg.led) === ledBefore);
-ok('Cloud-Apply uebernimmt count/speed', card._alertCfg.count === 7 && card._alertCfg.speed === 400);
-await new Promise((r) => setTimeout(r, 100));
-
-// 8) Fehlende Firmware (Service nicht registriert): KEIN Aufruf, kein Toast
-const before = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length;
-delete card.hass.services.esphome['esp_flip_klein_set_alert_led'];
-card._syncAlertCfg();
+// 5) Erster Sync pusht Zustand per set_alert_led
 await new Promise((r) => setTimeout(r, 50));
-ok('Kein set_alert_led ohne Firmware-Service', calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length === before);
+const led = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led');
+ok('set_alert_led aufgerufen', led.length === 1);
+ok('Payload color 255,0,0', led[0] && led[0].data.color === '255,0,0');
+ok('Payload brightness 128', led[0] && led[0].data.brightness === 128);
+ok('Payload effect Rainbow', led[0] && led[0].data.effect === 'Rainbow');
+
+// 6) Statusaenderung der Fake-Lampe -> neuer Push (Dedup: nur bei Aenderung)
+states['light.flip_klein_action_1_led'] = { state: 'on', attributes: {
+  rgb_color: [0, 255, 80], brightness: 200, effect: '', effect_list: ['Pulse'] } };
+card.hass = fakeHass();  // setzt set hass -> _syncDynamic -> _syncActionLed
+await new Promise((r) => setTimeout(r, 50));
+const led2 = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led');
+ok('Zweiter Push nach Aenderung', led2.length === 2);
+ok('Neuer Payload 0,255,80 / 200 / kein Effekt',
+  led2[1] && led2[1].data.color === '0,255,80' && led2[1].data.brightness === 200 && led2[1].data.effect === '');
+ok('Chip aktualisiert', chip && chip.textContent.indexOf('78%') >= 0);
+
+// 7) Keine Aenderung -> kein weiterer Push (Dedup)
+card.hass = fakeHass();
+await new Promise((r) => setTimeout(r, 50));
+ok('Dedup: kein dritter Push', calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length === 2);
+
+// 8) Lampe aus -> Helligkeit 1, Effekt leer, Chip "aus"
+states['light.flip_klein_action_1_led'] = { state: 'off', attributes: { effect_list: ['Pulse'] } };
+card.hass = fakeHass();
+await new Promise((r) => setTimeout(r, 50));
+const led3 = calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led');
+ok('Aus: Push mit brightness 1, kein Effekt',
+  led3.length === 3 && led3[2].data.brightness === 1 && led3[2].data.effect === '');
+ok('Chip zeigt "aus"', chip && chip.textContent.indexOf('aus') >= 0);
+
+// 9) Service fehlt (alte Firmware): KEIN Aufruf
+states['light.flip_klein_action_1_led'] = { state: 'on', attributes: {
+  rgb_color: [10, 20, 30], brightness: 100, effect: '', effect_list: ['Pulse'] } };
+card.hass = fakeHass({ noLedSvc: true });
+await new Promise((r) => setTimeout(r, 50));
+ok('Kein Push ohne Firmware-Service', calls.filter((c) => c.svc === 'esp_flip_klein_set_alert_led').length === 3);
+
+// 10) Entity fehlt: Chip "nicht verfuegbar", kein Push
+delete states['light.flip_klein_action_1_led'];
+card.hass = fakeHass();
+await new Promise((r) => setTimeout(r, 50));
+ok('Chip "nicht verfuegbar"', chip && chip.textContent.indexOf('nicht verf') >= 0);
 
 console.log(bad ? `\n${bad} FEHLER` : '\nAlle Checks bestanden');
 process.exit(bad ? 1 : 0);

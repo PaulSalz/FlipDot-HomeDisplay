@@ -22,6 +22,7 @@ class FlipdotCard extends HTMLElement {
       alert_count: "number.flip_klein_alert_count",
       alert_speed: "number.flip_klein_alert_speed",
       action_led_service: "esp_flip_klein_set_alert_led",
+      action_led_entity: "light.flip_klein_action_1_led",
     };
   }
 
@@ -43,9 +44,6 @@ class FlipdotCard extends HTMLElement {
     this._alertCfg = this._loadLS("flipdot-alert", {});
     if (!this._alertCfg.count) this._alertCfg.count = 5;
     if (!this._alertCfg.speed) this._alertCfg.speed = 600;
-    // LED-Modus während der Action (Farbe, Helligkeit, Effekt)
-    if (!this._alertCfg.led)
-      this._alertCfg.led = { rgb: "255,0,0", brightness: 255, effect: "" };
     this._elements = this._elements.filter((e) => e.t !== "alert");  // Migration
     // Feste Layout-Vorlage "Action 1" (Inhalt des Start-Buttons), nicht loeschbar
     const layouts0 = this._loadLS("flipdot-layouts", {});
@@ -189,11 +187,8 @@ class FlipdotCard extends HTMLElement {
       layouts["Action 1"] = this._loadLS("flipdot-layouts", {})["Action 1"];
     this._saveLS("flipdot-layouts", layouts);
     this._saveLS("flipdot-bmps", d.bmps || {});
-    if (d.alert && d.alert.count) {
-      const led0 = this._alertCfg && this._alertCfg.led;
+    if (d.alert && d.alert.count)
       this._alertCfg = d.alert;
-      if (!this._alertCfg.led && led0) this._alertCfg.led = led0;
-    }
     this._saveLS("flipdot-alert", this._alertCfg);
     this._saveLS("flipdot-elements", this._elements);
     this._applyingCloud = false;
@@ -737,68 +732,24 @@ class FlipdotCard extends HTMLElement {
     spdLbl.textContent = "ms";
     alarmRow.appendChild(spdLbl);
 
-    // LED-Modus während der Action: Farbe, Helligkeit, Effekt.
-    // Greift ab dem naechsten Start der Action (der ESP setzt die LED
-    // zu Aktionsbeginn und stellt danach den alten Zustand wieder her).
-    const led = this._alertCfg.led ||
-      (this._alertCfg.led = { rgb: "255,0,0", brightness: 255, effect: "" });
+    // LED-Modus während der Action: Farbe, Helligkeit und Effekt werden
+    // über die "Fake-Lampe" Action 1 LED mit dem Standard-HA-Lichtdialog
+    // eingestellt. Dieser Chip zeigt den aktuellen Modus und öffnet den
+    // Dialog (hass-more-info); der ESP übernimmt die Werte beim nächsten
+    // Action-Start und stellt danach den vorherigen LED-Zustand wieder her.
     const ledLbl = document.createElement("span");
     ledLbl.className = "fd-lbl";
     ledLbl.textContent = "LED:";
     ledLbl.style.marginLeft = "12px";
     alarmRow.appendChild(ledLbl);
-    const colIn = document.createElement("input");
-    colIn.type = "color";
-    colIn.className = "fd-in";
-    colIn.title = "LED-Farbe während der Action";
-    colIn.style.width = "42px";
-    colIn.style.height = "34px";
-    colIn.style.padding = "2px";
-    colIn.value = "#" + led.rgb.split(",").map((n) =>
-      Math.max(0, Math.min(255, Number(n) || 0)).toString(16).padStart(2, "0")).join("");
-    colIn.addEventListener("change", () => {
-      const v = colIn.value.replace("#", "");
-      led.rgb = [0, 2, 4].map((i) => String(parseInt(v.substr(i, 2), 16) || 0)).join(",");
-      this._saveLS("flipdot-alert", this._alertCfg);
-      this._syncAlertCfg();
+    this._ledChip = mkBtn(alarmRow, "LED öffnen", () => {
+      const ev = new window.Event("hass-more-info", { bubbles: true, composed: true });
+      ev.detail = { entityId: this._cfg.action_led_entity };
+      this.dispatchEvent(ev);
     });
-    alarmRow.appendChild(colIn);
-    const briIn = document.createElement("input");
-    briIn.type = "number";
-    briIn.className = "fd-in fd-num";
-    briIn.min = 1; briIn.max = 255; briIn.value = led.brightness || 255;
-    briIn.title = "LED-Helligkeit während der Action";
-    briIn.style.width = "56px";
-    briIn.addEventListener("change", () => {
-      led.brightness = Math.max(1, Math.min(255, Number(briIn.value) || 255));
-      this._saveLS("flipdot-alert", this._alertCfg);
-      this._syncAlertCfg();
-    });
-    alarmRow.appendChild(briIn);
-    const fxLbl = document.createElement("span");
-    fxLbl.className = "fd-lbl";
-    fxLbl.textContent = "Effekt";
-    alarmRow.appendChild(fxLbl);
-    const fxSel = document.createElement("select");
-    fxSel.className = "fd-in";
-    fxSel.title = "LED-Effekt während der Action (Effektliste vom Licht)";
-    fxSel.style.width = "118px";
-    const fxState = this.hass && this.hass.states[this._cfg.light_entity];
-    const fxList = (fxState && fxState.attributes && fxState.attributes.effect_list) || [];
-    const fxOpts = [""].concat(fxList);
-    for (const o of fxOpts) {
-      const op = document.createElement("option");
-      op.value = o;
-      op.textContent = o === "" ? "(kein Effekt)" : o;
-      fxSel.appendChild(op);
-    }
-    fxSel.value = led.effect && fxOpts.indexOf(led.effect) >= 0 ? led.effect : "";
-    fxSel.addEventListener("change", () => {
-      led.effect = fxSel.value;
-      this._saveLS("flipdot-alert", this._alertCfg);
-      this._syncAlertCfg();
-    });
-    alarmRow.appendChild(fxSel);
+    this._ledChip.title =
+      "LED-Modus der Action im Standard-Lichtdialog einstellen (Farbe, Helligkeit, Effekt)";
+    this._updateLedChip();
 
     const secLed = mkSection("LED", rightCol);
     if (customElements.get("hui-tile-card")) {
@@ -1378,16 +1329,59 @@ class FlipdotCard extends HTMLElement {
     if (sp && Number(sp.state) !== Number(this._alertCfg.speed || 600))
       this.hass.callService("number", "set_value",
         { entity_id: this._cfg.alert_speed, value: Number(this._alertCfg.speed || 600) });
-    // LED-Modus (greift ab dem naechsten Action-Start).
-    // Service nur aufrufen, wenn die Firmware ihn auch anbietet -
-    // solange der ESP noch eine aeltere Firmware hat, sonst Fehler-Toasts.
-    const led = this._alertCfg.led ||
-      (this._alertCfg.led = { rgb: "255,0,0", brightness: 255, effect: "" });
+    // LED-Modus: Quelle ist die Fake-Lampe (Standard-HA-Lichtdialog)
+    this._syncActionLed();
+  }
+
+  // Zustand der Fake-Lampe als Objekt, oder null wenn nicht vorhanden
+  _ledState() {
+    const st = this.hass && this.hass.states[this._cfg.action_led_entity];
+    if (!st || st.state === "unavailable" || st.state === "unknown") return null;
+    const on = st.state === "on";
+    const rgb = (st.attributes.rgb_color || [255, 255, 255])
+      .map((v) => Math.max(0, Math.min(255, Math.round(v)))).join(",");
+    const brightness = on
+      ? Math.max(1, Math.min(255, Math.round(st.attributes.brightness || 255))) : 1;
+    const effect = on ? (st.attributes.effect || "") : "";
+    return { rgb, brightness, effect, on };
+  }
+
+  _updateLedChip() {
+    if (!this._ledChip) return;
+    const s = this._ledState();
+    if (!s) {
+      this._ledChip.textContent = "LED (nicht verfügbar)";
+      return;
+    }
+    if (!s.on) {
+      this._ledChip.textContent = "LED aus · einstellen";
+      this._ledChip.style.background = "";
+      this._ledChip.style.color = "";
+      return;
+    }
+    this._ledChip.textContent = "LED " + Math.round(s.brightness / 2.55) +
+      "%" + (s.effect ? " · " + s.effect : "") + " · einstellen";
+    this._ledChip.style.background = "rgb(" + s.rgb + ")";
+    const c = s.rgb.split(",").map(Number);
+    this._ledChip.style.color = (c[0] * 0.6 + c[1] * 0.6 + c[2] * 0.6 < 380) ? "#111" : "#fff";
+  }
+
+  // Fake-Lampe -> ESP: Zustand per set_alert_led schieben (nur bei Aenderung).
+  // Service nur aufrufen, wenn die Firmware ihn auch anbietet (alte Firmware
+  // -> kein Aufruf, keine Fehler-Toasts).
+  _syncActionLed() {
+    if (!this.hass) return;
+    this._updateLedChip();
+    const s = this._ledState();
+    if (!s) return;
+    const key = s.rgb + "|" + s.brightness + "|" + s.effect + "|" + s.on;
+    if (key === this._ledKey) return;
+    this._ledKey = key;
     const svc = this._cfg.action_led_service;
     if (svc && this.hass.services && this.hass.services.esphome &&
         this.hass.services.esphome[svc])
       this.hass.callService("esphome", svc, {
-        rgb: led.rgb, brightness: Number(led.brightness) || 255, effect: led.effect || "",
+        color: s.rgb, brightness: s.brightness, effect: s.effect,
       });
   }
 
@@ -1451,6 +1445,8 @@ class FlipdotCard extends HTMLElement {
     const upd = this.hass.states[this._cfg.update_entity];
     if (upd && upd.attributes.installed_version)
       this._elsStatus.stVer.textContent = "v" + upd.attributes.installed_version;
+    // LED-Modus der Action live nachziehen (Fake-Lampe geaendert -> ESP)
+    this._syncActionLed();
     if (this._syncBlink) this._syncBlink();
     if (this._ledTile) this._ledTile.hass = this.hass;
   }

@@ -103,7 +103,7 @@ Das Dashboard sendet über native-API-Services:
 | `esphome.<device>_draw_bitmap` | Bitmap senden, `rows`: Hex-String je Zeile (32 Bit, Bit 31 = Spalte 0) |
 | `esphome.<device>_clear_bitmap` | Display leeren |
 | `esphome.<device>_set_alert_bitmap` | Action-1-Vorlage (Bitmap) auf dem ESP setzen |
-| `esphome.<device>_set_alert_led` | LED-Modus für die Action setzen: `rgb` (`"r,g,b"`), `brightness` (1–255), `effect` (Effektname des Lichts oder leer) — greift ab dem nächsten Action-Start; danach stellt der ESP den vorherigen LED-Zustand wieder her |
+| `esphome.<device>_set_alert_led` | LED-Modus für die Action setzen: `color` (`"r,g,b"`), `brightness` (1–255), `effect` (Effektname des Lichts oder leer) — greift ab dem nächsten Action-Start; danach stellt der ESP den vorherigen LED-Zustand wieder her. Die Karte schiebt hier automatisch den Zustand der Fake-Lampe „Action 1 LED“ (`light.<device>_action_1_led`) durch, die per Standard-HA-Lichtdialog (Farbkreis, Helligkeit, Effekte) konfiguriert wird |
 
 ## Konfigurationsoptionen der Komponente (`display: - platform: mobitec`)
 

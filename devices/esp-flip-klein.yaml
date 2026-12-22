@@ -87,12 +87,12 @@ api:
     # greift ab dem naechsten Start der Action.
     - action: set_alert_led
       variables:
-        rgb: string
+        color: string
         brightness: int
         effect: string
       then:
         - lambda: |-
-            id(alert_led_rgb) = rgb;
+            id(alert_led_rgb) = color;
             id(alert_led_brightness) = brightness;
             id(alert_led_effect) = effect;
 
@@ -867,6 +867,27 @@ display:
         return;
       }
 
+# "Fake-Lampe" Action 1 LED: hierueber wird per Standard-HA-Lichtdialog
+# (Farbe, Helligkeit, Effekt) der LED-Modus der Action eingestellt. Die
+# Karte liest deren Zustand und schiebt ihn per set_alert_led auf den ESP,
+# der ihn beim naechsten Action-Start auf die echte LED uebertraegt.
+output:
+  - platform: template
+    id: act_out_r
+    type: float
+    write_action:
+      - lambda: return;  # Fake-Ausgang: Zustand wird nur gehalten
+  - platform: template
+    id: act_out_g
+    type: float
+    write_action:
+      - lambda: return;
+  - platform: template
+    id: act_out_b
+    type: float
+    write_action:
+      - lambda: return;
+
 light:
   - platform: esp32_rmt_led_strip
     name: ESP LED Strip1
@@ -890,3 +911,18 @@ light:
       - addressable_random_twinkle:
       - addressable_rainbow:
       - pulse:
+      - flicker:
+      - random:
+
+  # Fake-Lampe: LED-Modus der Action (s.o.) - RGB-Licht ohne echte Hardware,
+  # konfigurierbar ueber den normalen HA-Lichtdialog.
+  - platform: rgb
+    name: Action 1 LED
+    id: action_led_light
+    red: act_out_r
+    green: act_out_g
+    blue: act_out_b
+    effects:
+      - pulse:
+      - flicker:
+      - random:
