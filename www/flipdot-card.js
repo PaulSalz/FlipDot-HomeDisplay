@@ -154,6 +154,8 @@ class FlipdotCard extends HTMLElement {
       this._appliedTs = this._cloudCfg._flipdot.ts;
     } catch (e) {
       console.warn("Flipdot-Card: Cloud-Sync fehlgeschlagen (localStorage bleibt aktiv)", e);
+      const m = e && (e.message || e.code || String(e));
+      this._toast("Sync-Fehler: " + m);
     }
   }
   _cloudApply(d) {
@@ -188,6 +190,7 @@ class FlipdotCard extends HTMLElement {
       } else {
         // Noch kein Cloud-Stand: lokalen Stand einmalig hochladen
         this._cloudSave();
+        this._toast("Vorlagen mit Home Assistant synchronisiert");
       }
     } catch (e) {
       // Dashboard fehlt: anlegen lassen und lokalen Stand hochladen
@@ -319,6 +322,9 @@ class FlipdotCard extends HTMLElement {
     statusRow.appendChild(stMsg);
     secStatus.appendChild(statusRow);
     this._elsStatus = { dot, stOnline, stUpd, stVer, stMsg };
+    // Cloud-Stand frueh laden (unabhaengig vom weiteren Render-Erfolg)
+    this._cloudLoad();
+    this._cloudPoll();
 
     const secEditor = mkSection("Pixel-Editor", leftCol), gridbox = document.createElement("div");
     gridbox.className = "fd-gridbox";
@@ -732,9 +738,6 @@ class FlipdotCard extends HTMLElement {
     // Alarm-Bitmap einmal pro Sitzung pushen (falls der ESP neu gebootet hat)
     if (!this._alertPushed) { this._alertPushed = true; this._syncAlertCfg(); }
     this._syncDynamic();
-    // Cloud-Stand einmalig laden (macht Layouts auf allen Geraeten gleich)
-    this._cloudLoad();
-    this._cloudPoll();
   }
 
   _elemRow(el, idx) {
