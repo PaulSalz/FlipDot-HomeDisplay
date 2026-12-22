@@ -556,7 +556,9 @@ script:
           call.set_red((float) r / 255.0f);
           call.set_green((float) g / 255.0f);
           call.set_blue((float) b / 255.0f);
-          call.set_effect("");
+          // Achtung: set_effect("") ist ein No-Op (kein gueltiger Name) -
+          // nur der Name "none" stoppt einen laufenden Effekt.
+          call.set_effect("none");
           call.perform();
           if (!id(alert_led_effect).empty()) {
             auto call2 = id(light_esp32_rmt_led_strip_1).turn_on();
@@ -579,7 +581,9 @@ script:
             call.set_red((float) std::max(0, std::min(255, id(alert_led_prev_r))) / 255.0f);
             call.set_green((float) std::max(0, std::min(255, id(alert_led_prev_g))) / 255.0f);
             call.set_blue((float) std::max(0, std::min(255, id(alert_led_prev_b))) / 255.0f);
-            call.set_effect(id(alert_led_prev_fx));  // alten Effekt zurueckholen
+            // alten Effekt zurueckholen; ohne vorherigen Effekt: "none"
+            // (set_effect("") waere ein No-Op, der Action-Effekt bliebe an)
+            call.set_effect(id(alert_led_prev_fx).empty() ? "none" : id(alert_led_prev_fx));
             call.perform();
           } else {
             auto call = id(light_esp32_rmt_led_strip_1).turn_off();
