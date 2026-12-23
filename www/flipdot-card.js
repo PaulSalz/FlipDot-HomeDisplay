@@ -1,3 +1,8 @@
+// Build-Kennung: in der Konsole und in der Statuszeile sichtbar -
+// zeigt sofort, ob der Browser wirklich den aktuellen Stand laedt.
+const CARD_BUILD = "b972783f";
+console.info("[flipdot-card] Build " + CARD_BUILD);
+
 class FlipdotCard extends HTMLElement {
   static getStubConfig() {
     return {
@@ -1453,7 +1458,8 @@ class FlipdotCard extends HTMLElement {
     }
     const upd = this.hass.states[this._cfg.update_entity];
     if (upd && upd.attributes.installed_version)
-      this._elsStatus.stVer.textContent = "v" + upd.attributes.installed_version;
+      this._elsStatus.stVer.textContent =
+        "v" + upd.attributes.installed_version + " \u00b7 Karte " + CARD_BUILD;
     // LED-Modus der Action live nachziehen (Fake-Lampe geaendert -> ESP)
     this._syncActionLed();
     if (this._syncBlink) this._syncBlink();
