@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { createRequire } from 'module';
-const require = createRequire('/tmp/terserenv/');
+const require = createRequire('/tmp/bundletest/');
 const { JSDOM } = require('jsdom');
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', pretendToBeVisual: true });
@@ -16,15 +16,16 @@ global.localStorage = {
   removeItem(k) { delete this._s[k]; },
 };
 
-eval(fs.readFileSync('/tmp/flipdot-lib.min.js', 'utf8'));
-eval(fs.readFileSync('/tmp/flipdot-card.min.js', 'utf8'));
+eval(fs.readFileSync(new URL('../dist/flipdot-lib.min.js', import.meta.url), 'utf8'));
+eval(fs.readFileSync(new URL('../dist/flipdot-card.min.js', import.meta.url), 'utf8'));
 
 const hass = { states: {
   'switch.flip_klein_display_blink': { state: 'off' },
   'number.flip_klein_display_update_interval': { state: '5' },
   'sensor.flip_klein_display_info': { state: '28x16' },
   'update.esp_flip_klein_firmware': { state: 'off', attributes: {} },
-}, callService: () => {} };
+}, callService: () => {},
+  callWS: async () => ({}), connection: { subscribeMessage: async () => () => {} } };
 
 function makeCard() {
   const el = document.createElement('flipdot-card');
@@ -70,14 +71,12 @@ await sleep(100);
 check('Pixel um +2 verschoben (7,7)', cellAt(el2, 7, 7).classList.contains('on') && !cellAt(el2, 5, 7).classList.contains('on'));
 
 // 3-Punkte-Menue: Buttons vorhanden
-const menuBtns = [...el2.querySelectorAll('.fd-btn')].filter((b) => b.textContent.includes(String.fromCodePoint(0x22ee)));
-check('3-Punkte-Menue je Element', menuBtns.length === el2.querySelectorAll('.fd-elem').length);
+const menuBtns = [...el2.querySelectorAll('button')].filter((b) =>
+  ['Duplizieren', 'Auf Standard zur\u00fccksetzen', 'L\u00f6schen'].includes(b.title || ''));
+check('Aktions-Buttons je Element (3 pro Zeile)', menuBtns.length === el2.querySelectorAll('.fd-elem').length * 3);
 
-// Menue oeffnen + Duplizieren
-menuBtns[menuBtns.length - 1].dispatchEvent(new dom.window.Event('click', { bubbles: true }));
-const menu = el2.querySelector('.fd-menu');
-check('Menue oeffnet sich', menu && menu.style.display === 'flex');
-const dupBtn = [...menu.querySelectorAll('.fd-mitem')].find((b) => b.textContent === 'Duplizieren');
+// Duplizieren (direkter Button, kein Menue mehr)
+const dupBtn = [...el2.querySelectorAll('button')].find((b) => (b.title || '') === 'Duplizieren');
 const before = JSON.parse(localStorage.getItem('flipdot-elements')).length;
 dupBtn.dispatchEvent(new dom.window.Event('click', { bubbles: true }));
 await sleep(100);
@@ -93,10 +92,7 @@ const el3 = makeCard();
 await sleep(600);
 const rows3 = [...el3.querySelectorAll('.fd-elem')];
 const pr3 = rows3.find((r) => r.textContent.includes('Gemalt'));
-const mb3 = [...pr3.querySelectorAll('.fd-btn')].find((b) => b.textContent.includes(String.fromCodePoint(0x22ee)));
-mb3.dispatchEvent(new dom.window.Event('click', { bubbles: true }));
-const menu3 = el3.querySelector('.fd-menu');
-const rst = [...menu3.querySelectorAll('.fd-mitem')].find((b) => b.textContent.includes('Auf Standard'));
+const rst = [...pr3.querySelectorAll('button')].find((b) => (b.title || '').includes('Auf Standard'));
 rst.dispatchEvent(new dom.window.Event('click', { bubbles: true }));
 await sleep(100);
 const saved3 = JSON.parse(localStorage.getItem('flipdot-elements'));
@@ -108,9 +104,7 @@ let delRounds = 0;
 for (let i = 0; i < 4; i++) {
   const rowsN = [...el3.querySelectorAll('.fd-elem')].filter((r) => r.textContent.includes('Gemalt'));
   if (!rowsN.length) break;
-  const mbN = [...rowsN[0].querySelectorAll('.fd-btn')].find((b) => b.textContent.includes(String.fromCodePoint(0x22ee)));
-  mbN.dispatchEvent(new dom.window.Event('click', { bubbles: true }));
-  const delN = [...el3.querySelector('.fd-menu').querySelectorAll('.fd-mitem')].find((b) => b.textContent === 'L\u00f6schen');
+  const delN = [...rowsN[0].querySelectorAll('button')].find((b) => (b.title || '') === 'L\u00f6schen');
   delN.dispatchEvent(new dom.window.Event('click', { bubbles: true }));
   await sleep(100);
   delRounds++;

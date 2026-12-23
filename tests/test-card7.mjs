@@ -8,7 +8,7 @@ global.customElements = dom.window.customElements; global.HTMLElement = dom.wind
 document.elementFromPoint = () => null;
 global.localStorage = { _s: {}, getItem(k){ return this._s[k] ?? null; }, setItem(k,v){ this._s[k] = String(v); }, removeItem(k){ delete this._s[k]; } };
 eval(fs.readFileSync('/workspace/github__PaulSalz__FlipDot-HomeDisplay/dist/flipdot-lib.min.js', 'utf8'));
-eval(fs.readFileSync('/tmp/flipdot-card.new6.min.js', 'utf8'));
+eval(fs.readFileSync(new URL('../dist/flipdot-card.min.js', import.meta.url), 'utf8'));
 const ok = (n, c) => { console.log((c?'PASS':'FAIL')+': '+n); if(!c) bad++; };
 let bad = 0;
 const svc = [];
@@ -49,7 +49,7 @@ a.hass = fakeHass();
 await new Promise((r) => setTimeout(r, 300));
 ok('Cloud-Stand geladen (Element ersetzt)', a._elements.length === 1 && a._elements[0].text === 'VOM HANDY');
 ok('Cloud-Layouts angewendet', a._loadLS('flipdot-layouts', {}).Test !== undefined);
-ok('Alarm-Layout aus Cloud', a._loadLS('flipdot-layouts', {}).Alarm.els[0].text === '! 42 !');
+ok('Alarm-Layout aus Cloud (migriert zu Action 1)', a._loadLS('flipdot-layouts', {})['Action 1'].els[0].text === '! 42 !');
 ok('Alert-Cfg aus Cloud', a._alertCfg.count === 7 && a._alertCfg.speed === 400);
 ok('WS lovelace/config wurde gerufen', wsCalls.includes('lovelace/config'));
 
@@ -89,7 +89,7 @@ await new Promise((r) => setTimeout(r, 100));
 const elCount = document.querySelectorAll('flipdot-card').length;
 await new Promise((r) => setTimeout(r, 1800));
 ok('Dashboard automatisch angelegt', created === true);
-ok('Lokaler Stand hochgeladen', storeCfg && storeCfg._flipdot && Array.isArray(storeCfg._flipdot.elements) && storeCfg._flipdot.layouts && storeCfg._flipdot.layouts.Alarm);
+ok('Lokaler Stand hochgeladen', storeCfg && storeCfg._flipdot && Array.isArray(storeCfg._flipdot.elements) && storeCfg._flipdot.layouts && storeCfg._flipdot.layouts['Action 1']);
 
 console.log(bad === 0 ? 'ALLE CHECKS PASS' : bad + ' FAIL');
 process.exit(bad === 0 ? 0 : 1);

@@ -8,7 +8,7 @@ global.customElements = dom.window.customElements; global.HTMLElement = dom.wind
 document.elementFromPoint = () => null;
 global.localStorage = { _s: {}, getItem(k){ return this._s[k] ?? null; }, setItem(k,v){ this._s[k] = String(v); }, removeItem(k){ delete this._s[k]; } };
 eval(fs.readFileSync('/workspace/github__PaulSalz__FlipDot-HomeDisplay/dist/flipdot-lib.min.js', 'utf8'));
-eval(fs.readFileSync('/tmp/flipdot-card.newB.min.js', 'utf8'));
+eval(fs.readFileSync(new URL('../dist/flipdot-card.min.js', import.meta.url), 'utf8'));
 let bad = 0;
 const ok = (n, c) => { console.log((c?'PASS':'FAIL')+': '+n); if(!c) bad++; };
 let storeCfg = null;
@@ -45,11 +45,9 @@ await new Promise((r) => setTimeout(r, 100));
 ok('Leeres Text-Element beim Laden verworfen', el._elements.filter(e=>e.t==='text').length === 1 && el._elements.some(e=>e.t==='paint'));
 // 2) Text-Element per Menü loeschen
 const before = el._elements.filter(e=>e.t==='text').length;
-const menuBtn = [...document.querySelectorAll("button")].find((b) => (b.title || "").includes("Element-Men"));
-ok('Menue-Button da', !!menuBtn);
-menuBtn.click();
-const delItem = [...document.querySelectorAll('.fd-mitem')].find((b) => b.textContent === 'L\u00f6schen');
-ok('Loeschen-Eintrag da', !!delItem);
+// kein Menue mehr - Loesch-Button direkt in der Elementzeile
+const delItem = [...document.querySelectorAll('button')].find((b) => (b.title || '') === 'L\u00f6schen');
+ok('Loesch-Button da', !!delItem);
 delItem.click();
 await new Promise((r) => setTimeout(r, 100));
 ok('Text-Element geloescht', el._elements.filter(e=>e.t==='text').length === before - 1);

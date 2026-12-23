@@ -597,7 +597,7 @@ class FlipdotCard extends HTMLElement {
     });
     mkBtn(layRow, "Löschen", () => {
       if (laySel.value === "Action 1") {
-        this._toast("Alarm ist eine feste Vorlage und kann nicht gelöscht werden");
+        this._toast("Action 1 ist eine feste Vorlage und kann nicht gelöscht werden");
         return;  // feste Vorlage, nicht loeschbar
       }
       const layouts = this._loadLS("flipdot-layouts", {});
@@ -887,32 +887,33 @@ class FlipdotCard extends HTMLElement {
     chk.appendChild(document.createTextNode("Inv"));
     row1.appendChild(chk);
     }
-    // 3-Punkte-Menue: Duplizieren / Auf Standard / Loeschen
-    const menuBtn = document.createElement("button");
-    menuBtn.className = "fd-btn sec";
-    menuBtn.style.marginLeft = "auto";
-    menuBtn.textContent = "⋮";
-    menuBtn.title = "Element-Menü";
-    const menu = document.createElement("div");
-    menu.className = "fd-menu";
-    const mkItem = (label, fn, cls) => {
+    // Element-Aktionen als direkt klickbare Mini-Buttons (kein Overlay-Menue
+    // mehr: dessen Klick-Interaktion war in manchen Umgebungen unzuverlaessig)
+    const mkMiniBtn = (text, title, fn, danger) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "fd-mitem" + (cls ? " " + cls : "");
-      b.textContent = label;
+      b.className = "fd-btn sec";
+      b.style.padding = "0 10px";
+      b.style.fontSize = "15px";
+      b.style.lineHeight = "1";
+      if (danger) b.style.color = "#ff9f9f";
+      b.textContent = text;
+      b.title = title;
       b.addEventListener("click", () => {
-        menu.style.display = "none";
+        console.info("[flipdot-card] Element-Aktion: " + title);
         try {
           fn();
         } catch (e) {
-          // Nie stumm scheitern: der Nutzer sieht sonst nur "geht nicht"
-          console.error("Flipdot-Card: Men\u00fc-Aktion fehlgeschlagen", e);
+          console.error("[flipdot-card] Element-Aktion fehlgeschlagen", e);
           this._toast("Fehler: " + String((e && e.message) || e).slice(0, 90));
         }
       });
-      menu.appendChild(b);
+      if (!row1.querySelector(".fd-minielem")) b.style.marginLeft = "auto";
+      b.classList.add("fd-minielem");
+      row1.appendChild(b);
+      return b;
     };
-    mkItem("Duplizieren", () => {
+    mkMiniBtn("\u29C9", "Duplizieren", () => {
       const copy = { t: el.t, x: el.x, y: el.y, s: el.s, inv: el.inv, bold: el.bold,
                      text: el.text, fmt: el.fmt, bmp: el.bmp, hex: el.hex };
       if (el.t === "tpl") copy.result = el.result;
@@ -924,15 +925,17 @@ class FlipdotCard extends HTMLElement {
       this._elements.splice(ci + 1, 0, copy);
       this._saveElements();
       this._render();
+      this._toast("Element dupliziert");
     });
-    mkItem("Auf Standard zurücksetzen", () => {
+    mkMiniBtn("\u21BA", "Auf Standard zur\u00fccksetzen", () => {
       const ri = this._elements.indexOf(el);
       if (ri < 0) return;
       this._elements[ri] = this._elemDefault(el.t);
       this._saveElements();
       this._render();
+      this._toast("Element auf Standard zur\u00fcckgesetzt");
     });
-    mkItem("Löschen", () => {
+    mkMiniBtn("\u2715", "L\u00f6schen", () => {
       // Element-Objekt statt gerendertem Index: Malen legt ohne Neu-Render
       // neue Elemente an, ein alter idx loeschte das falsche/nichts.
       const di = this._elements.indexOf(el);
@@ -943,33 +946,8 @@ class FlipdotCard extends HTMLElement {
       if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
       this._render();
       this._toast("Element gel\u00f6scht (gespeicherte Layouts \u00e4ndern sich erst mit \u201eSpeichern\u201c)");
-    }, "danger");
-    menuBtn.addEventListener("click", () => {
-      const open = menu.style.display !== "flex";
-      if (this._openMenu && this._openMenu !== menu) {
-        if (this._openMenu._fdClose)
-          document.removeEventListener("pointerdown", this._openMenu._fdClose);
-        this._openMenu.style.display = "none";
-      }
-      if (!open && menu._fdClose)
-        document.removeEventListener("pointerdown", menu._fdClose);
-      menu.style.display = open ? "flex" : "none";
-      this._openMenu = open ? menu : null;
-      if (open) {
-        const close = (ev) => {
-          if (!menu.contains(ev.target) && ev.target !== menuBtn) {
-            menu.style.display = "none";
-            this._openMenu = null;
-            document.removeEventListener("pointerdown", close);
-          }
-        };
-        menu._fdClose = close;
-        document.addEventListener("pointerdown", close);
-      }
-    });
-    row1.appendChild(menuBtn);
+    }, true);
     box.appendChild(row1);
-    box.appendChild(menu);
 
     if (el.t === "text" || el.t === "tpl") {
       const f = document.createElement(el.t === "tpl" ? "textarea" : "input");

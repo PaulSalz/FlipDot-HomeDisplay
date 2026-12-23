@@ -23,15 +23,11 @@ card._elements = [
 ];
 card._render();
 await new Promise((r) => setTimeout(r, 50));
-const openMenu = (box) => {
-  box.querySelector('button[title="Element-Men\u00fc"]').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-};
-const delItem = (box) => [...box.querySelectorAll('.fd-mitem')].find((b) => b.textContent === 'L\u00f6schen');
+// kein Menue mehr - Loesch-Button ist direkt in der Elementzeile
+const delItem = (box) => [...box.querySelectorAll('button')].find((b) => (b.title || '') === 'L\u00f6schen');
 
 // 1) Normales Loeschen
 let boxes = [...document.querySelectorAll('.fd-elem')];
-openMenu(boxes[0]);
-delItem(boxes[0]).dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true }));
 delItem(boxes[0]).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 await new Promise((r) => setTimeout(r, 50));
 ok('Element A geloescht', card._elements.length === 1 && card._elements[0].text === 'B');
@@ -48,8 +44,6 @@ await new Promise((r) => setTimeout(r, 50));
 card._elements.unshift({ t: 'paint', x: 0, y: 0, hex: [] });
 boxes = [...document.querySelectorAll('.fd-elem')];
 ok('Menu oeffnet nach unshift', true);
-openMenu(boxes[0]);  // Box von 'X' (jetzt Index 1)
-delItem(boxes[0]).dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true }));
 delItem(boxes[0]).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 await new Promise((r) => setTimeout(r, 50));
 ok('Richtiges Element (X) geloescht, paint+Y bleiben',
