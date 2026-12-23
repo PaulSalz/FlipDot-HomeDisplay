@@ -895,7 +895,16 @@ class FlipdotCard extends HTMLElement {
       b.type = "button";
       b.className = "fd-mitem" + (cls ? " " + cls : "");
       b.textContent = label;
-      b.addEventListener("click", () => { menu.style.display = "none"; fn(); });
+      b.addEventListener("click", () => {
+        menu.style.display = "none";
+        try {
+          fn();
+        } catch (e) {
+          // Nie stumm scheitern: der Nutzer sieht sonst nur "geht nicht"
+          console.error("Flipdot-Card: Men\u00fc-Aktion fehlgeschlagen", e);
+          this._toast("Fehler: " + String((e && e.message) || e).slice(0, 90));
+        }
+      });
       menu.appendChild(b);
     };
     mkItem("Duplizieren", () => {
