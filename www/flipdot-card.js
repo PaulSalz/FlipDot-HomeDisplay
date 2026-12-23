@@ -226,6 +226,7 @@ class FlipdotCard extends HTMLElement {
       // lokal am Arbeiten: weder offene Debounce-Speicherung noch Malen noch
       // eine Aenderung der letzten 10 s darf vom Cloud-Stand ueberschrieben werden
       if (!this.hass || this._cloudT || this._painting !== undefined ||
+          this._openMenu ||  // offenes Element-Menue: kein Neu-Aufbau der UI
           Date.now() - (this._lastLocalChange || 0) < 10000) return;
       try {
         const res = await this.hass.callWS({ type: "lovelace/config", url_path: "flipdot-store" });
