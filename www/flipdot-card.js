@@ -1457,9 +1457,10 @@ class FlipdotCard extends HTMLElement {
         "Zuletzt aktualisiert " + t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     }
     const upd = this.hass.states[this._cfg.update_entity];
-    if (upd && upd.attributes.installed_version)
-      this._elsStatus.stVer.textContent =
-        "v" + upd.attributes.installed_version + " \u00b7 Karte " + CARD_BUILD;
+    // Firmware-Version nur wenn die Update-Entity existiert, Karten-Build IMMER
+    this._elsStatus.stVer.textContent =
+      (upd && upd.attributes.installed_version ? "v" + upd.attributes.installed_version + " \u00b7 " : "") +
+      "Karte " + CARD_BUILD;
     // LED-Modus der Action live nachziehen (Fake-Lampe geaendert -> ESP)
     this._syncActionLed();
     if (this._syncBlink) this._syncBlink();
